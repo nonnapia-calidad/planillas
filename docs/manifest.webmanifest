@@ -1,0 +1,17 @@
+{
+  "name": "Planillas Nonna Pía",
+  "short_name": "Planillas",
+  "description": "Planillas de registro de calidad de planta",
+  "lang": "es-AR",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#FFFFFF",
+  "theme_color": "#009EE3",
+  "icons": [
+    { "src": "img/icono-app-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "img/icono-app-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "img/icono-app-512-con-margen.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

@@ -1,0 +1,64 @@
+/**
+ * Puerta de entrada del servidor. La app manda pedidos (POST) con una "acción"
+ * y el servidor controla, en cada pedido, quién es y qué puede hacer.
+ */
+
+// publica: no necesita sesión. admin: solo administradores conectados con su propio Gmail.
+var ACCIONES = {
+  iniciarSesion: { publica: true, fn: function (p) { return accIniciarSesion_(p); } },
+  estado: { fn: function (p, s) { return accEstado_(p, s); } },
+  cerrarSesion: { fn: function (p, s) { return accCerrarSesion_(p, s); } },
+  identificar: { fn: function (p, s) { return accIdentificar_(p, s); } },
+  cambiarMiPin: { fn: function (p, s) { return accCambiarMiPin_(p, s); } },
+  abrirPlanilla: { fn: function (p, s) { return accAbrirPlanilla_(p, s); } },
+  guardarPlanilla: { fn: function (p, s) { return accGuardarPlanilla_(p, s); } },
+  adminDatos: { admin: true, fn: function (p, s) { return accAdminDatos_(p, s); } },
+  adminGuardarUsuario: { admin: true, fn: function (p, s) { return accAdminGuardarUsuario_(p, s); } },
+  adminCambiarPin: { admin: true, fn: function (p, s) { return accAdminCambiarPin_(p, s); } },
+  adminActivarUsuario: { admin: true, fn: function (p, s) { return accAdminActivarUsuario_(p, s); } },
+  adminGuardarDispositivo: { admin: true, fn: function (p, s) { return accAdminGuardarDispositivo_(p, s); } },
+  adminActivarDispositivo: { admin: true, fn: function (p, s) { return accAdminActivarDispositivo_(p, s); } }
+};
+
+function doGet() {
+  return ContentService.createTextOutput('Servidor de ' + AJUSTES.APP_NOMBRE + ' funcionando.');
+}
+
+function doPost(e) {
+  var respuesta;
+  try {
+    var pedido = JSON.parse(e.postData.contents);
+    respuesta = { ok: true, datos: despachar_(pedido) };
+  } catch (err) {
+    if (err && err.esUsuario) {
+      respuesta = { ok: false, error: err.message, codigo: err.codigo || '' };
+    } else {
+      console.error(err && err.stack ? err.stack : err);
+      respuesta = {
+        ok: false,
+        error: 'Ocurrió un error en el servidor. Probá de nuevo; si se repite, avisá a un administrador.',
+        detalle: String(err && err.message ? err.message : err)
+      };
+    }
+  }
+  return ContentService.createTextOutput(JSON.stringify(respuesta)).setMimeType(ContentService.MimeType.JSON);
+}
+
+function despachar_(p) {
+  var accion = ACCIONES[p && p.accion];
+  if (!accion) throw errorUsuario_('Pedido desconocido.');
+  if (accion.publica) return accion.fn(p);
+  var sesion = sesionValida_(p.sesion);
+  if (accion.admin && sesion.tipo !== 'admin') {
+    throw errorUsuario_('Solo un administrador, entrando con su propio Gmail, puede hacer esto.', 'PERMISO');
+  }
+  return accion.fn(p, sesion);
+}
+
+/** Error con un mensaje pensado para mostrarle al usuario. */
+function errorUsuario_(mensaje, codigo) {
+  var e = new Error(mensaje);
+  e.esUsuario = true;
+  e.codigo = codigo || '';
+  return e;
+}

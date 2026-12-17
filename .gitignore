@@ -1,0 +1,12 @@
+# Datos de la empresa que no deben quedar públicos en GitHub
+backend/DatosIniciales.js
+
+# Credenciales (nunca subir)
+.clasprc.json
+*.pem
+*.key
+
+# Archivos temporales
+*.log
+Thumbs.db
+desktop.ini

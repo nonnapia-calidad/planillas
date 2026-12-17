@@ -63,19 +63,33 @@ function accAbrirPlanilla_(p, ses) {
   var op = operador_(p, ses);
   var clave = validarFecha_(p.fecha);
   var esHoy = clave === hoyClave_();
+  var reapertura = esHoy ? null : reaperturaDeHoy_(pl, clave);
+  var abierto = esHoy || !!reapertura;
+  var ctx = { op: op, ses: ses, esHoy: esHoy, abierto: abierto, pl: pl };
   var camposFila = camposDe_(cfg, pl.id, 'fila');
   var camposEnc = camposDe_(cfg, pl.id, 'encabezado');
+  var camposDet = camposDe_(cfg, pl.id, 'detalle');
+  var camposLis = camposDe_(cfg, pl.id, 'lista');
+
+  var detalles = {};
+  if (camposDet.length) {
+    leerSublista_(pl, 'detalle', camposDet, clave).lineas.forEach(function (l) {
+      if (l.estado !== 'Anulado') (detalles[l.padre] = detalles[l.padre] || []).push(l);
+    });
+  }
+  var calculados = pl.forma === 'por_item' ? calculadosPorItem_(cfg, pl, camposFila, clave) : {};
 
   var sh = hojaRegistros_(pl.hoja, etiquetasDe_(pl, camposFila));
   var mc = mapaColumnas_(sh);
   var filas = filasDeFecha_(sh, mc.mapa, clave).map(function (e) {
     var f = filaParaCliente_(e, mc.mapa, pl, camposFila);
-    f.puedeEditar = puedeEditar_(f, op, ses, esHoy);
-    f.puedeAnular = f.puedeEditar && pl.forma === 'filas';
+    f.puedeEditar = puedeEditar_(f, ctx);
+    f.puedeAnular = puedeAnular_(f, ctx);
     // Firma posterior (ej. Jefe de planta): cualquiera identificado puede firmar lo que falte, aunque no lo haya cargado.
-    f.puedeFirmar = !f.puedeEditar && f.estado === 'Abierto' && camposFila.some(function (c) {
+    f.puedeFirmar = !f.puedeEditar && f.estado !== 'Anulado' && camposFila.some(function (c) {
       return c.firmaPosterior && f.valores[c.id] === '';
     });
+    if (camposDet.length) f.detalle = (detalles[f.id] || []).map(lineaParaCliente_);
     return f;
   });
 
@@ -86,8 +100,15 @@ function accAbrirPlanilla_(p, ses) {
     var enc = filasDeFecha_(shE, mcE.mapa, clave)[0];
     if (enc) {
       encabezado = filaParaCliente_(enc, mcE.mapa, null, camposEnc);
-      encabezado.puedeEditar = encabezado.estado !== 'Cerrado' && (esAdmin_(op, ses) || esHoy);
+      encabezado.puedeEditar = esHoy || (esAdmin_(op, ses) && abierto);
     }
+  }
+
+  var lista = null;
+  if (camposLis.length) {
+    var lineasLista = leerSublista_(pl, 'lista', camposLis, clave).lineas;
+    var vivas = lineasLista.filter(function (l) { return l.estado !== 'Anulado'; });
+    lista = { nombre: pl.nombreLista, marca: marcaLista_(lineasLista), puedeEditar: esHoy || (esAdmin_(op, ses) && abierto), lineas: vivas.map(lineaParaCliente_) };
   }
 
   // Ítems: los activos de la lista, más los dados de baja que ya tengan registro ese día.
@@ -104,17 +125,26 @@ function accAbrirPlanilla_(p, ses) {
     var usados = filas.map(function (f) { return f.valores[c.id]; });
     if (encabezado) usados.push(encabezado.valores[c.id]);
     return campoParaCliente_(cfg, c, usados);
-  });
+  }).concat(camposDet.map(function (c) {
+    var usados = [];
+    Object.keys(detalles).forEach(function (k) { detalles[k].forEach(function (l) { usados.push(l.valores[c.id]); }); });
+    return campoParaCliente_(cfg, c, usados);
+  })).concat(camposLis.map(function (c) {
+    return campoParaCliente_(cfg, c, lista ? lista.lineas.map(function (l) { return l.valores[c.id]; }) : []);
+  }));
 
   return {
     planilla: {
       id: pl.id, codigo: pl.codigo, nombre: pl.nombre, sector: pl.sector, forma: pl.forma,
       etiquetaItem: pl.etiquetaItem, revision: pl.revision, fr: pl.fr, fv: pl.fv,
-      elaboro: pl.elaboro, reviso: pl.reviso, aprobo: pl.aprobo
+      elaboro: pl.elaboro, reviso: pl.reviso, aprobo: pl.aprobo, compartida: pl.compartida,
+      nombreDetalle: pl.nombreDetalle
     },
     fecha: clave, hoy: hoyClave_(), operador: op.nombre,
-    campos: todosLosCampos, items: items, filas: filas,
-    encabezado: encabezado, puedeCargar: esHoy || esAdmin_(op, ses)
+    campos: todosLosCampos, items: items, filas: filas, calculados: calculados,
+    encabezado: encabezado, lista: lista,
+    puedeCargar: esHoy || (esAdmin_(op, ses) && abierto),
+    cerrado: !abierto, reapertura: reapertura, puedeReabrir: !abierto && esAdmin_(op, ses)
   };
 }
 
@@ -126,13 +156,25 @@ function accGuardarPlanilla_(p, ses) {
   var op = operador_(p, ses);
   var clave = validarFecha_(p.fecha);
   var esHoy = clave === hoyClave_();
-  var puedeCargar = esHoy || esAdmin_(op, ses);
-  // En otro día, un operario solo puede completar firmas pendientes (ej. Jefe de planta).
-  if (!puedeCargar && (p.encabezado || (p.filas || []).some(function (f) { return !f.id || f.anular; }))) {
-    throw errorUsuario_('Solo se puede cargar en la fecha de hoy. Para corregir otro día, pedíselo a un administrador.');
+  var reapertura = esHoy ? null : reaperturaDeHoy_(pl, clave);
+  var abierto = esHoy || !!reapertura;
+  var ctx = { op: op, ses: ses, esHoy: esHoy, abierto: abierto, pl: pl };
+  var puedeCargar = esHoy || (esAdmin_(op, ses) && abierto);
+  // Un día cerrado solo admite completar firmas pendientes (ej. Jefe de planta).
+  var soloFirmas = !(p.encabezado || p.lista || (p.filas || []).some(function (f) { return !f.id || f.anular || f.detalle; }));
+  if (!puedeCargar && !soloFirmas) {
+    throw errorUsuario_(esAdmin_(op, ses)
+      ? 'Ese día está cerrado. Para corregirlo, tocá "Reabrir" y escribí el motivo.'
+      : 'Solo se puede cargar en la fecha de hoy. Para corregir otro día, pedíselo a un administrador.');
   }
+  // Las correcciones de un día reabierto llevan el motivo de la reapertura.
+  var motivo = texto_(p.motivo) || (reapertura ? reapertura.motivo : '');
   var camposFila = camposDe_(cfg, pl.id, 'fila');
   var camposEnc = camposDe_(cfg, pl.id, 'encabezado');
+  var camposDet = camposDe_(cfg, pl.id, 'detalle');
+  var camposLis = camposDe_(cfg, pl.id, 'lista');
+  var calculados = pl.forma === 'por_item' ? calculadosPorItem_(cfg, pl, camposFila, clave) : {};
+  var cambioDependientes = false;
   var alertas = [];
   var errores = [];
   var historial = [];
@@ -155,6 +197,13 @@ function accGuardarPlanilla_(p, ses) {
       if (pl.forma === 'por_item') porItem[texto_(e.valores[mc.mapa[pl.etiquetaItem]]).toLowerCase()] = e;
     });
     var activos = pl.forma === 'por_item' ? itemsActivos_(cfg, pl).map(function (i) { return i.nombre; }) : [];
+    var hD = null, detPorPadre = {};
+    if (camposDet.length) {
+      var sd = leerSublista_(pl, 'detalle', camposDet, clave);
+      hD = { sh: sd.sh, mc: sd.mc };
+      sd.lineas.forEach(function (l) { if (l.estado !== 'Anulado') (detPorPadre[l.padre] = detPorPadre[l.padre] || []).push(l); });
+    }
+    var campoItemDet = camposDet.filter(function (c) { return c.tipo === 'lista'; })[0] || camposDet[0];
 
     var nuevas = [], cambios = [], anulaciones = [];
     (p.filas || []).forEach(function (f, i) {
@@ -167,19 +216,41 @@ function accGuardarPlanilla_(p, ses) {
           throw errorUsuario_(nombreFila + ': otra persona lo modificó recién. Recargá la planilla para ver el cambio.', 'CONFLICTO');
         }
         if (f.anular) {
-          if (!previa || pl.forma !== 'filas' || !puedeEditar_(anteriores, op, ses, esHoy)) {
+          if (!previa || !puedeAnular_(anteriores, ctx)) {
             throw errorUsuario_(nombreFila + ': no podés anular este registro.');
           }
           anulaciones.push({ previa: previa, anteriores: anteriores, nombreFila: nombreFila });
           return;
         }
         var limpio = normalizarValores_(cfg, camposFila, f.valores || {}, nombreFila, anteriores ? anteriores.valores : {});
+        // Detalle de la fila (ej. los tambos del camión)
+        var det = null;
+        if (camposDet.length && (f.detalle || !previa)) {
+          var existentesDet = previa ? (detPorPadre[anteriores.id] || []) : [];
+          var nd = normalizarLineas_(cfg, camposDet, f.detalle || [], nombreFila + ', ' + pl.nombreDetalle.toLowerCase(), existentesDet);
+          if (nd.errores.length) throw errorUsuario_(nd.errores.join('; '));
+          if (!nd.limpias.length && camposDet.some(function (c) { return c.obligatorio; })) {
+            throw errorUsuario_(nombreFila + ': cargá al menos un ' + campoItemDet.etiqueta.toLowerCase() + ' en "' + pl.nombreDetalle + '".');
+          }
+          det = { existentes: existentesDet, limpias: nd.limpias, cambia: lineasCambian_(camposDet, existentesDet, nd.limpias) };
+        }
+        // Valores calculados: no se escriben, se calculan
+        camposFila.forEach(function (c) {
+          if (!c.vieneDe) return;
+          if (c.vieneDe.indexOf('detalle.') === 0) {
+            limpio[c.id] = det ? calcularDesdeDetalle_(c, det.limpias) : (anteriores ? anteriores.valores[c.id] : '');
+          } else {
+            var v = (calculados[c.id] || {})[nombreFila.toLowerCase()];
+            limpio[c.id] = v === undefined ? '' : v;
+          }
+        });
         controlarFirmas_(camposFila, limpio, anteriores ? anteriores.valores : {}, op, ses, nombreFila);
         if (previa) {
-          if (!puedeEditar_(anteriores, op, ses, esHoy) && !soloFirma_(camposFila, anteriores, limpio)) {
-            throw errorUsuario_(nombreFila + ': no podés modificar este registro (lo cargó ' + anteriores.creadoPor + ').');
+          var puede = puedeEditar_(anteriores, ctx);
+          if (!puede && ((det && det.cambia) || !soloFirma_(camposFila, anteriores, limpio))) {
+            throw errorUsuario_(nombreFila + ': ' + (!abierto ? 'ese día está cerrado.' : 'no podés modificar este registro (lo cargó ' + anteriores.creadoPor + ').'));
           }
-          cambios.push({ previa: previa, anteriores: anteriores, limpio: limpio, nombreFila: nombreFila });
+          cambios.push({ previa: previa, anteriores: anteriores, limpio: limpio, nombreFila: nombreFila, det: det });
         } else {
           var item = '';
           if (pl.forma === 'por_item') {
@@ -192,7 +263,7 @@ function accGuardarPlanilla_(p, ses) {
             }
             porItem[item.toLowerCase()] = { valores: [] };
           }
-          nuevas.push({ item: item, limpio: limpio, nombreFila: nombreFila });
+          nuevas.push({ item: item, limpio: limpio, nombreFila: nombreFila, det: det, id: generarId_() });
         }
       } catch (err) {
         if (!err.esUsuario) throw err;
@@ -209,13 +280,32 @@ function accGuardarPlanilla_(p, ses) {
       try {
         var antE = previaE ? filaParaCliente_(previaE, mcE.mapa, null, camposEnc) : null;
         var limpioE = normalizarValores_(cfg, camposEnc, p.encabezado.valores || {}, 'Datos del día', antE ? antE.valores : {});
+        if (!abierto) throw errorUsuario_('Los datos de ese día están cerrados.');
         if (antE) {
-          if (antE.estado === 'Cerrado') throw errorUsuario_('Los datos de ese día están cerrados.');
           if (String(p.encabezado.marca) !== String(antE.marca)) {
             throw errorUsuario_('Otra persona modificó los datos del día recién. Recargá la planilla.', 'CONFLICTO');
           }
         }
         enc = { sh: shE, mc: mcE, previa: previaE, anteriores: antE, limpio: limpioE };
+      } catch (err) {
+        if (!err.esUsuario) throw err;
+        errores.push(err.message);
+      }
+    }
+
+    /* --- lista del día (ej. insumos de la R-008) --- */
+    var lis = null;
+    if (camposLis.length && p.lista) {
+      try {
+        if (!abierto) throw errorUsuario_('Ese día está cerrado.');
+        var sl = leerSublista_(pl, 'lista', camposLis, clave);
+        if (String(p.lista.marca) !== String(marcaLista_(sl.lineas))) {
+          throw errorUsuario_('Otra persona cambió "' + pl.nombreLista + '" recién. Recargá la planilla.', 'CONFLICTO');
+        }
+        var vivasL = sl.lineas.filter(function (l) { return l.estado !== 'Anulado'; });
+        var nl = normalizarLineas_(cfg, camposLis, p.lista.lineas || [], pl.nombreLista, vivasL);
+        if (nl.errores.length) throw errorUsuario_(nl.errores.join('; '));
+        lis = { h: { sh: sl.sh, mc: sl.mc }, existentes: vivasL, limpias: nl.limpias };
       } catch (err) {
         if (!err.esUsuario) throw err;
         errores.push(err.message);
@@ -231,8 +321,7 @@ function accGuardarPlanilla_(p, ses) {
     if (nuevas.length) {
       var filasNuevas = nuevas.map(function (n) {
         var fila = new Array(mc.ancho).fill('');
-        var id = generarId_();
-        fila[mc.mapa['ID']] = id;
+        fila[mc.mapa['ID']] = n.id;
         fila[mc.mapa['Fecha']] = claveADate_(clave);
         if (pl.forma === 'por_item') fila[mc.mapa[pl.etiquetaItem]] = n.item;
         camposFila.forEach(function (c) { fila[mc.mapa[c.etiqueta]] = n.limpio[c.id]; });
@@ -248,6 +337,12 @@ function accGuardarPlanilla_(p, ses) {
       sh.getRange(desde, mc.mapa['Fecha'] + 1, filasNuevas.length, 1).setNumberFormat('dd/MM/yyyy');
       sh.getRange(desde, mc.mapa['Creado el'] + 1, filasNuevas.length, 1).setNumberFormat('dd/MM/yyyy HH:mm');
       guardadas += filasNuevas.length;
+      nuevas.forEach(function (n) {
+        if (n.det && n.det.limpias.length) {
+          escribirSublista_(hD, pl, camposDet, clave, n.id, [], n.det.limpias, op, ses, ahora, historial, usuarioTexto, motivo, false);
+        }
+      });
+      cambioDependientes = cambioDependientes || nuevas.some(function (n) { return n.det; });
     }
 
     /* --- registros anulados (no se borran: quedan marcados y en el historial) --- */
@@ -258,25 +353,36 @@ function accGuardarPlanilla_(p, ses) {
       fila[mc.mapa['Modificado por']] = op.nombre;
       fila[mc.mapa['Modificado el']] = ahora;
       sh.getRange(a.previa.fila, 1, 1, mc.ancho).setValues([fila]);
-      historial.push([ahora, usuarioTexto, pl.codigo, a.anteriores.id, 'Estado', a.anteriores.estado, 'Anulado', texto_(p.motivo)]);
+      historial.push([ahora, usuarioTexto, pl.codigo, a.anteriores.id, 'Estado', a.anteriores.estado, 'Anulado', motivo]);
       guardadas++;
+      cambioDependientes = cambioDependientes || camposDet.length > 0;
     });
 
     /* --- correcciones de filas existentes (con historial) --- */
     cambios.forEach(function (c) {
-      if (escribirCambios_(sh, mc, c.previa, c.anteriores, c.limpio, camposFila, op, ahora,
-        historial, pl, usuarioTexto, p.motivo)) {
+      var hubo = escribirCambios_(sh, mc, c.previa, c.anteriores, c.limpio, camposFila, op, ahora,
+        historial, pl, usuarioTexto, motivo);
+      if (c.det && c.det.cambia) {
+        escribirSublista_(hD, pl, camposDet, clave, c.anteriores.id, c.det.existentes, c.det.limpias, op, ses, ahora, historial, usuarioTexto, motivo, true);
+        if (!hubo) tocarFila_(sh, mc, c.previa, op, ahora); // así otra tablet sabe que cambió
+        hubo = true;
+        cambioDependientes = true;
+      }
+      if (hubo) {
         juntarAlertas_(camposFila, c.limpio, c.anteriores.valores, c.nombreFila, alertas);
         guardadas++;
       }
     });
+    if (camposDet.length && cambios.some(function (c) {
+      return camposFila.some(function (x) { return comparable_(c.anteriores.valores[x.id]) !== comparable_(c.limpio[x.id]); });
+    })) cambioDependientes = true;
 
     /* --- encabezado --- */
     if (enc) {
       var hayDatos = camposEnc.some(function (c) { return enc.limpio[c.id] !== ''; });
       if (enc.previa) {
         if (escribirCambios_(enc.sh, enc.mc, enc.previa, enc.anteriores, enc.limpio, camposEnc, op, ahora,
-          historial, pl, usuarioTexto, p.motivo)) guardadas++;
+          historial, pl, usuarioTexto, motivo)) guardadas++;
       } else if (hayDatos) {
         var filaE = new Array(enc.mc.ancho).fill('');
         filaE[enc.mc.mapa['ID']] = generarId_();
@@ -292,6 +398,15 @@ function accGuardarPlanilla_(p, ses) {
         guardadas++;
       }
     }
+
+    if (lis && lineasCambian_(camposLis, lis.existentes, lis.limpias)) {
+      escribirSublista_(lis.h, pl, camposLis, clave, '', lis.existentes, lis.limpias, op, ses, ahora, historial, usuarioTexto, motivo,
+        lis.existentes.length > 0);
+      guardadas++;
+    }
+
+    // Planillas que toman datos de esta (ej. la R-002 toma litros y silo de la R-001)
+    if (cambioDependientes) actualizarDependientes_(cfg, pl, clave, ahora, historial, usuarioTexto);
 
     if (historial.length) {
       var shH = hoja_(HOJAS.HISTORIAL);
@@ -354,7 +469,7 @@ function controlarFirmas_(campos, limpio, anteriores, op, ses, nombreFila) {
 
 /** True si lo único que cambia son firmas posteriores que estaban vacías. */
 function soloFirma_(campos, anteriores, limpio) {
-  if (anteriores.estado !== 'Abierto') return false;
+  if (anteriores.estado === 'Anulado') return false;
   var hubo = false;
   var otros = campos.some(function (c) {
     var antes = comparable_(anteriores.valores[c.id]), despues = comparable_(limpio[c.id]);
@@ -381,6 +496,7 @@ function normalizarValores_(cfg, campos, valores, nombreFila, anteriores) {
   campos.forEach(function (c) {
     var crudo = valores[c.id];
     var s = crudo === null || crudo === undefined ? '' : String(crudo).trim();
+    if (c.vieneDe) { limpio[c.id] = ''; return; } // se calcula solo (ver Sublistas.js)
     if (!campoVisible_(c, valores)) { limpio[c.id] = ''; return; } // no corresponde: queda vacío
     if (s === '') {
       if (c.obligatorio) errores.push('falta "' + c.etiqueta + '"');
@@ -546,7 +662,7 @@ function campoParaCliente_(cfg, c, usados) {
   return {
     id: c.id, etiqueta: c.etiqueta, tipo: c.tipo, opciones: opciones, obligatorio: c.obligatorio, grupo: c.grupo,
     suma: c.suma, min: c.min, max: c.max, decimales: c.decimales, alertaSi: c.alertaSi,
-    valorInicial: c.valorInicial, nivel: c.nivel, mostrarSi: c.mostrarSi, firmaPosterior: c.firmaPosterior,
+    valorInicial: c.valorInicial, nivel: c.nivel, mostrarSi: c.mostrarSi, firmaPosterior: c.firmaPosterior, vieneDe: c.vieneDe,
     fijas: c.tipo === 'lista' && !cfg.listas[c.lista] // opciones escritas en el campo (ej. "Bueno, Malo"), no una lista
   };
 }
@@ -572,11 +688,30 @@ function filaParaCliente_(e, mapa, pl, campos) {
   };
 }
 
-/** Reglas para corregir: el administrador siempre; el operario, lo suyo y del mismo día. */
-function puedeEditar_(f, op, ses, esHoy) {
-  if (f.estado === 'Cerrado' || f.estado === 'Anulado') return false;
-  if (esAdmin_(op, ses)) return true;
-  return esHoy && f.creadoPor === op.nombre;
+/**
+ * Reglas para corregir:
+ *  - nada anulado, y nada de un día cerrado (salvo que un administrador lo haya reabierto hoy);
+ *  - el administrador, todo lo abierto;
+ *  - el operario, lo suyo del mismo día; o cualquier fila del día si la planilla es de edición compartida (ej. R-008).
+ */
+function puedeEditar_(f, ctx) {
+  if (f.estado === 'Anulado' || !ctx.abierto) return false;
+  if (esAdmin_(ctx.op, ctx.ses)) return true;
+  if (!ctx.esHoy) return false;
+  return ctx.pl.compartida || f.creadoPor === ctx.op.nombre;
+}
+
+/** Anular un registro libre: quien lo cargó (el mismo día) o un administrador, con el día abierto. */
+function puedeAnular_(f, ctx) {
+  if (ctx.pl.forma !== 'filas' || f.estado === 'Anulado' || !ctx.abierto) return false;
+  if (esAdmin_(ctx.op, ctx.ses)) return true;
+  return ctx.esHoy && f.creadoPor === ctx.op.nombre;
+}
+
+/** Marca una fila como modificada (sin cambiar sus valores). */
+function tocarFila_(sh, mc, previa, op, ahora) {
+  sh.getRange(previa.fila, mc.mapa['Modificado por'] + 1).setValue(op.nombre);
+  sh.getRange(previa.fila, mc.mapa['Modificado el'] + 1).setValue(ahora);
 }
 
 /** Solo cuenta como administrador quien entró con su propio Gmail (no con PIN en una tablet). */

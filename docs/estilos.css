@@ -172,7 +172,7 @@ tfoot th { background: var(--gris-claro) !important; }
 
 /* ---------- Formularios y administración ---------- */
 .formulario label { display: block; font-weight: 700; margin-bottom: 14px; }
-.formulario input, .formulario select { display: block; width: 100%; min-height: 52px; margin-top: 4px; padding: 8px 12px; border: 2px solid var(--borde); border-radius: 8px; font-weight: 400; }
+.formulario input, .formulario select, .formulario textarea { display: block; width: 100%; min-height: 52px; margin-top: 4px; padding: 8px 12px; border: 2px solid var(--borde); border-radius: 8px; font-weight: 400; }
 .pestanas { display: flex; gap: 8px; margin: 12px 0 16px; }
 .pestanas button { min-height: 52px; padding: 8px 20px; border-radius: var(--radio) var(--radio) 0 0; border: 2px solid var(--borde); border-bottom: 0; background: var(--gris-claro); font-weight: 700; cursor: pointer; }
 .pestanas button.activa { background: #fff; border-color: var(--celeste); }
@@ -216,3 +216,25 @@ tr.anulada > th, tr.anulada > td:not(.col-estado) { color: var(--gris); text-dec
 .formulario fieldset.sectores legend { font-weight: 700; padding: 0 6px; }
 .opciones-sector { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 0 12px; }
 .formulario .opciones-sector label.check { margin-bottom: 8px; }
+
+/* ---------- Fase 3: detalle en la fila, lista del día, cierre ---------- */
+.col-detalle { min-width: 400px; }
+.det-lineas { display: flex; flex-direction: column; gap: 6px; margin-bottom: 6px; }
+.det-linea { display: flex; gap: 6px; align-items: center; }
+.det-linea .ctl { min-width: 0; flex: 1 1 90px; }
+.det-linea select.ctl { flex: 3 1 220px; }
+.boton.quitar { min-width: 44px; padding: 0 10px; color: var(--rojo); }
+.ctl.calc { background: var(--celeste-claro); font-weight: 700; border-style: dashed; }
+.lista-dia { margin: 20px 0; }
+.lista-dia h3 { margin: 0 0 8px; }
+.tabla-lista { border-collapse: collapse; width: 100%; }
+.tabla-lista th, .tabla-lista td { border: 1px solid var(--borde); padding: 6px; }
+.tabla-lista thead th { background: var(--celeste-claro); text-align: left; }
+.tabla-lista .ctl { width: 100%; }
+.lista-dia > .boton { margin-top: 8px; }
+.banner-cerrado, .banner-reabierto {
+  padding: 12px 16px; border-radius: var(--radio); margin-bottom: 12px; font-weight: 700;
+  display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+}
+.banner-cerrado { background: var(--gris-claro); border: 2px solid var(--borde); }
+.banner-reabierto { background: #FFF4D6; border: 2px solid var(--dorado); font-weight: 400; display: block; }

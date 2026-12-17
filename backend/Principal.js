@@ -28,7 +28,8 @@ var ACCIONES = {
   adminOrdenarCampos: { admin: true, fn: function (p) { return accAdminOrdenarCampos_(p); } },
   adminGuardarItemLista: { admin: true, fn: function (p) { return accAdminGuardarItemLista_(p); } },
   adminActivarItemLista: { admin: true, fn: function (p) { return accAdminActivarItemLista_(p); } },
-  adminOrdenarLista: { admin: true, fn: function (p) { return accAdminOrdenarLista_(p); } }
+  adminOrdenarLista: { admin: true, fn: function (p) { return accAdminOrdenarLista_(p); } },
+  reabrirDia: { admin: true, fn: function (p, s) { return accReabrirDia_(p, s); } }
 };
 
 /** Al abrir la dirección del servidor en el navegador muestra si está funcionando (sin datos privados). */

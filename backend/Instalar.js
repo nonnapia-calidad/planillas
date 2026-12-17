@@ -49,7 +49,9 @@ function instalar() {
   }
   crearHojaConfig_(libro, HOJAS.DISPOSITIVOS);
   crearHojaConfig_(libro, HOJAS.HISTORIAL);
+  crearHojaConfig_(libro, HOJAS.REAPERTURAS);
   renombrarSectores_(datos.renombrarSectores || {});
+  actualizarCampos_(datos.actualizarCampos || []);
 
   // Hojas de registros de cada planilla
   borrarCache_();
@@ -63,7 +65,14 @@ function instalar() {
       hojaRegistros_(pl.hoja + '_Encabezado', camposEnc.map(function (c) { return c.etiqueta; }))
         .getRange('B:B').setNumberFormat('dd/MM/yyyy');
     }
+    ['detalle', 'lista'].forEach(function (nivel) {
+      var campos = cfg.campos.filter(function (c) { return c.planilla === pl.id && c.nivel === nivel; });
+      if (campos.length) hojaSublista_(pl, nivel, campos).sh.getRange('B:B').setNumberFormat('dd/MM/yyyy');
+    });
   });
+
+  // Cierre automático de todas las noches
+  programarCierre_();
 
   // Borrar la hoja vacía que Google crea por defecto
   ['Hoja 1', 'Hoja1', 'Sheet1'].forEach(function (n) {
@@ -106,6 +115,26 @@ function agregarFaltantes_(nombreHoja, objetos, clave) {
   var nuevos = objetos.filter(function (o) { return !existentes[clave(o)]; });
   escribirObjetos_(libro_().getSheetByName(nombreHoja), nuevos);
   if (nuevos.length) Logger.log(nombreHoja + ': ' + nuevos.length + ' fila(s) nueva(s).');
+}
+
+/**
+ * Cambios puntuales en campos que ya existen, indicados en DatosIniciales.js
+ * (ej. que los litros de la R-002 vengan de la R-001). Solo cambia si el valor es distinto.
+ */
+function actualizarCampos_(cambios) {
+  if (!cambios.length) return;
+  var sh = libro_().getSheetByName(HOJAS.CAMPOS);
+  var mc = mapaColumnas_(sh);
+  var filas = leerTabla_(HOJAS.CAMPOS);
+  cambios.forEach(function (cambio) {
+    var f = filas.filter(function (x) { return texto_(x['ID planilla']) === cambio.planilla && texto_(x['ID campo']) === cambio.campo; })[0];
+    if (!f) return;
+    Object.keys(cambio.datos).forEach(function (col) {
+      if (!(col in mc.mapa) || texto_(f[col]) === String(cambio.datos[col])) return;
+      sh.getRange(f._fila, mc.mapa[col] + 1).setValue(cambio.datos[col]);
+      Logger.log(cambio.planilla + ' – ' + cambio.campo + ': "' + col + '" = ' + cambio.datos[col]);
+    });
+  });
 }
 
 /** Cambia el nombre de un sector en las planillas y en las tablets (ej. "Recibo de leche" → "Recibo"). */

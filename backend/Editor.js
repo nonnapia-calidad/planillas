@@ -168,7 +168,8 @@ function accAdminGuardarCampo_(p) {
     if (actual && cond.campo === texto_(actual['ID campo'])) throw errorUsuario_('Un campo no puede depender de sí mismo.');
   }
 
-  var nivel = actual ? (texto_(actual['Nivel']) || 'Fila') : (texto_(p.nivel).toLowerCase() === 'encabezado' ? 'Encabezado' : 'Fila');
+  var NOMBRE_NIVEL = { fila: 'Fila', encabezado: 'Encabezado', detalle: 'Detalle', lista: 'Lista' };
+  var nivel = NOMBRE_NIVEL[nivelCampo_(actual ? actual['Nivel'] : p.nivel)];
   var datos = {
     'Etiqueta': etiqueta, 'Tipo': tipo, 'Lista o valores': lista, 'Obligatorio': obligatorio,
     'Suma total': p.suma && tipo === 'numero' ? 'SÍ' : 'NO',
@@ -179,7 +180,8 @@ function accAdminGuardarCampo_(p) {
   if (actual) {
     var viejo = texto_(actual['Etiqueta']);
     if (viejo !== etiqueta) {
-      renombrarColumna_(nivel === 'Encabezado' ? pl.hoja + '_Encabezado' : pl.hoja, viejo, etiqueta);
+      var sufijo = { Fila: '', Encabezado: '_Encabezado', Detalle: SUFIJO.detalle, Lista: SUFIJO.lista }[nivel];
+      renombrarColumna_(pl.hoja + sufijo, viejo, etiqueta);
     }
     escribirCampos_(sh, mc, actual._fila, datos);
   } else {

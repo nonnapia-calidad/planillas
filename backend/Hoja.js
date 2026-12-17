@@ -7,19 +7,22 @@ var HOJAS = {
   LISTAS: 'Listas',
   USUARIOS: 'Usuarios',
   DISPOSITIVOS: 'Dispositivos',
-  HISTORIAL: 'Historial'
+  HISTORIAL: 'Historial',
+  REAPERTURAS: 'Reaperturas'
 };
 
 var CABECERAS = {
   Config_Planillas: ['ID', 'Código', 'Nombre', 'Sector', 'Forma', 'Lista base', 'Etiqueta ítem',
-    'Hoja de registros', 'Revisión', 'FR', 'FV', 'Elaboró', 'Revisó', 'Aprobó', 'Estado', 'Orden'],
+    'Hoja de registros', 'Revisión', 'FR', 'FV', 'Elaboró', 'Revisó', 'Aprobó', 'Estado', 'Orden',
+    'Edición compartida', 'Nombre del detalle', 'Nombre de la lista'],
   Config_Campos: ['ID planilla', 'ID campo', 'Etiqueta', 'Tipo', 'Lista o valores', 'Obligatorio',
     'Suma total', 'Mínimo', 'Máximo', 'Decimales', 'Alerta si', 'Valor inicial', 'Nivel', 'Orden', 'Activo',
-    'Mostrar si', 'Firma posterior'],
+    'Mostrar si', 'Firma posterior', 'Viene de'],
   Listas: ['Lista', 'ID', 'Nombre', 'Activo', 'Orden'],
   Usuarios: ['ID', 'Nombre', 'Rol', 'Email', 'Activo', 'PIN (protegido)', 'Creado el', 'Modificado el', 'Sectores'],
   Dispositivos: ['Email', 'Sector', 'Descripción', 'Activo', 'Creado el'],
-  Historial: ['Fecha y hora', 'Usuario', 'Planilla', 'ID registro', 'Campo', 'Valor anterior', 'Valor nuevo', 'Motivo']
+  Historial: ['Fecha y hora', 'Usuario', 'Planilla', 'ID registro', 'Campo', 'Valor anterior', 'Valor nuevo', 'Motivo'],
+  Reaperturas: ['ID planilla', 'Planilla', 'Fecha', 'Reabierto por', 'Reabierto el', 'Motivo']
 };
 
 // Columnas automáticas que llevan todas las hojas de registros, al final.
@@ -92,6 +95,18 @@ function condicion_(v) {
   return m ? { campo: m[1], valor: m[2] } : null;
 }
 
+/**
+ * Dónde va un campo:
+ *  - fila: en cada fila de la planilla.
+ *  - encabezado: una vez por día (ej. Observaciones).
+ *  - detalle: en una lista dentro de cada fila (ej. R-001, los tambos que trae cada camión).
+ *  - lista: en una lista del día, aparte de las filas (ej. R-008, los insumos del día).
+ */
+function nivelCampo_(v) {
+  var n = texto_(v).toLowerCase();
+  return n === 'encabezado' || n === 'detalle' || n === 'lista' ? n : 'fila';
+}
+
 function numeroONull_(v) {
   if (v === '' || v === null || v === undefined) return null;
   var n = Number(String(v).replace(',', '.'));
@@ -138,7 +153,10 @@ function config_() {
       etiquetaItem: texto_(p['Etiqueta ítem']) || 'Ítem', hoja: texto_(p['Hoja de registros']),
       revision: texto_(p['Revisión']), fr: texto_(p['FR']), fv: texto_(p['FV']),
       elaboro: texto_(p['Elaboró']), reviso: texto_(p['Revisó']), aprobo: texto_(p['Aprobó']),
-      activa: esSi_(p['Estado']), orden: Number(p['Orden']) || 999
+      activa: esSi_(p['Estado']), orden: Number(p['Orden']) || 999,
+      // Edición compartida: cualquiera del sector sigue completando las filas abiertas del día (ej. R-008, cada tina).
+      compartida: esSi_(p['Edición compartida']),
+      nombreDetalle: texto_(p['Nombre del detalle']) || 'Detalle', nombreLista: texto_(p['Nombre de la lista']) || 'Lista del día'
     };
   }).filter(function (p) { return p.id; });
   planillas.sort(function (a, b) { return a.orden - b.orden; });
@@ -150,9 +168,10 @@ function config_() {
       obligatorio: esSi_(c['Obligatorio']), grupo: grupoObligatorio_(c['Obligatorio']), suma: esSi_(c['Suma total']),
       min: numeroONull_(c['Mínimo']), max: numeroONull_(c['Máximo']), decimales: numeroONull_(c['Decimales']),
       alertaSi: texto_(c['Alerta si']), valorInicial: texto_(c['Valor inicial']),
-      nivel: texto_(c['Nivel']).toLowerCase() === 'encabezado' ? 'encabezado' : 'fila',
+      nivel: nivelCampo_(c['Nivel']),
       orden: Number(c['Orden']) || 999, activo: esSi_(c['Activo']),
-      mostrarSi: condicion_(c['Mostrar si']), firmaPosterior: esSi_(c['Firma posterior'])
+      mostrarSi: condicion_(c['Mostrar si']), firmaPosterior: esSi_(c['Firma posterior']),
+      vieneDe: texto_(c['Viene de'])
     };
   }).filter(function (c) { return c.planilla && c.id; });
   campos.sort(function (a, b) { return a.orden - b.orden; });
@@ -295,5 +314,5 @@ function contarFecha_(nombreHoja, clave) {
 
 function generarId_() {
   return Utilities.formatDate(new Date(), zona_(), 'yyMMddHHmmss') + '-' +
-    Utilities.getUuid().replace(/-/g, '').slice(0, 4).toUpperCase();
+    Utilities.getUuid().replace(/-/g, '').slice(0, 8).toUpperCase();
 }

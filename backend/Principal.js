@@ -20,8 +20,15 @@ var ACCIONES = {
   adminActivarDispositivo: { admin: true, fn: function (p, s) { return accAdminActivarDispositivo_(p, s); } }
 };
 
+/** Al abrir la dirección del servidor en el navegador muestra si está funcionando (sin datos privados). */
 function doGet() {
-  return ContentService.createTextOutput('Servidor de ' + AJUSTES.APP_NOMBRE + ' funcionando.');
+  var props = PropertiesService.getScriptProperties();
+  var instalada = !!props.getProperty('ID_SHEET') && !!props.getProperty('PIMIENTA');
+  var googleListo = AJUSTES.GOOGLE_CLIENT_ID.indexOf('PEGAR') < 0;
+  return ContentService.createTextOutput(
+    'Servidor de ' + AJUSTES.APP_NOMBRE + ' funcionando.\n' +
+    'Base de datos instalada: ' + (instalada ? 'SÍ' : 'NO') + '\n' +
+    'Inicio de sesión con Google configurado: ' + (googleListo ? 'SÍ' : 'NO'));
 }
 
 function doPost(e) {

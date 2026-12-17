@@ -72,6 +72,16 @@ function esSi_(v) {
   return ['SÍ', 'SI', 'S', 'TRUE', 'VERDADERO', 'X', 'ACTIVA', 'ACTIVO'].indexOf(s) >= 0;
 }
 
+/**
+ * "Obligatorio" puede decir "Uno de: <grupo>" (por ej. "Uno de: análisis"):
+ * en cada fila hay que completar al menos uno de los campos que tienen el mismo grupo.
+ * Devuelve el nombre del grupo en minúscula, o '' si no es de grupo.
+ */
+function grupoObligatorio_(v) {
+  var m = /^\s*uno\s+de\s*:?\s*(.+?)\s*$/i.exec(texto_(v));
+  return m ? m[1].toLowerCase() : '';
+}
+
 function numeroONull_(v) {
   if (v === '' || v === null || v === undefined) return null;
   var n = Number(String(v).replace(',', '.'));
@@ -127,7 +137,7 @@ function config_() {
     return {
       planilla: texto_(c['ID planilla']), id: texto_(c['ID campo']), etiqueta: texto_(c['Etiqueta']),
       tipo: texto_(c['Tipo']).toLowerCase(), lista: texto_(c['Lista o valores']),
-      obligatorio: esSi_(c['Obligatorio']), suma: esSi_(c['Suma total']),
+      obligatorio: esSi_(c['Obligatorio']), grupo: grupoObligatorio_(c['Obligatorio']), suma: esSi_(c['Suma total']),
       min: numeroONull_(c['Mínimo']), max: numeroONull_(c['Máximo']), decimales: numeroONull_(c['Decimales']),
       alertaSi: texto_(c['Alerta si']), valorInicial: texto_(c['Valor inicial']),
       nivel: texto_(c['Nivel']).toLowerCase() === 'encabezado' ? 'encabezado' : 'fila',

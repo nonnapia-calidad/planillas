@@ -323,8 +323,24 @@ function normalizarValores_(cfg, campos, valores, nombreFila, anteriores) {
       errores.push(err.message);
     }
   });
+  faltanGrupos_(campos, limpio).forEach(function (etiquetas) {
+    errores.push('completá ' + etiquetas.map(function (e) { return '"' + e + '"'; }).join(' o '));
+  });
   if (errores.length) throw errorUsuario_(nombreFila + ': ' + errores.join('; '));
   return limpio;
+}
+
+/** Grupos "Uno de" sin ningún campo completo: devuelve, por grupo, las etiquetas de sus campos. */
+function faltanGrupos_(campos, valores) {
+  var grupos = {}, orden = [];
+  campos.forEach(function (c) {
+    if (!c.grupo) return;
+    if (!grupos[c.grupo]) { grupos[c.grupo] = { etiquetas: [], alguno: false }; orden.push(c.grupo); }
+    grupos[c.grupo].etiquetas.push(c.etiqueta);
+    var v = valores[c.id];
+    if (v !== '' && v !== null && v !== undefined) grupos[c.grupo].alguno = true;
+  });
+  return orden.filter(function (g) { return !grupos[g].alguno; }).map(function (g) { return grupos[g].etiquetas; });
 }
 
 function convertirValor_(cfg, c, s, anterior) {
@@ -442,7 +458,7 @@ function campoParaCliente_(cfg, c, usados) {
     });
   }
   return {
-    id: c.id, etiqueta: c.etiqueta, tipo: c.tipo, opciones: opciones, obligatorio: c.obligatorio,
+    id: c.id, etiqueta: c.etiqueta, tipo: c.tipo, opciones: opciones, obligatorio: c.obligatorio, grupo: c.grupo,
     suma: c.suma, min: c.min, max: c.max, decimales: c.decimales, alertaSi: c.alertaSi,
     valorInicial: c.valorInicial, nivel: c.nivel
   };

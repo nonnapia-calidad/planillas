@@ -396,7 +396,7 @@ function pintarPlanilla() {
     '<span class="chico">Cargando como <b>' + esc(d.operador) + '</b></span></div>' +
     '<div id="banner-alerta"></div>' +
     '<div class="tabla-envoltorio"><table class="tabla-planilla"><thead><tr><th class="col-item">' + esc(pl.etiquetaItem) + '</th>' +
-    camposFila.map(function (c) { return '<th>' + esc(c.etiqueta) + (c.obligatorio ? '' : ' <span class="opcional">(opcional)</span>') + '</th>'; }).join('') +
+    camposFila.map(function (c) { return '<th>' + esc(c.etiqueta) + notaObligatorio(c, camposFila) + '</th>'; }).join('') +
     '<th class="col-estado">Cargó</th></tr></thead><tbody>' +
     d.items.map(function (it) { return filaHtml(it, porItem[it.nombre.toLowerCase()], camposFila); }).join('') +
     '</tbody>' +
@@ -603,6 +603,28 @@ function filaTieneDatos(tr, campos) {
   });
 }
 
+/** Texto chico bajo el título de la columna: "(opcional)" o, si es de un grupo "Uno de", con qué otros campos se alterna. */
+function notaObligatorio(c, campos) {
+  if (c.grupo) {
+    var otros = campos.filter(function (o) { return o.grupo === c.grupo && o.id !== c.id; })
+      .map(function (o) { return o.etiqueta; });
+    return otros.length ? ' <span class="opcional">(o ' + esc(otros.join(' o ')) + ')</span>' : '';
+  }
+  return c.obligatorio ? '' : ' <span class="opcional">(opcional)</span>';
+}
+
+/** Grupos "Uno de" sin ningún campo completo en la fila: devuelve las etiquetas de cada grupo. */
+function faltanGrupos(campos, valores) {
+  var grupos = {}, orden = [];
+  campos.forEach(function (c) {
+    if (!c.grupo) return;
+    if (!grupos[c.grupo]) { grupos[c.grupo] = { etiquetas: [], alguno: false }; orden.push(c.grupo); }
+    grupos[c.grupo].etiquetas.push(c.etiqueta);
+    if (valores[c.id]) grupos[c.grupo].alguno = true;
+  });
+  return orden.filter(function (g) { return !grupos[g].alguno; }).map(function (g) { return grupos[g].etiquetas; });
+}
+
 function guardar() {
   var d = E.planilla;
   var camposFila = camposDe('fila'), camposEnc = camposDe('encabezado');
@@ -618,6 +640,7 @@ function guardar() {
       if (c.obligatorio && !valores[c.id]) faltan.push(c.etiqueta);
       if (el && el.classList.contains('invalido')) errores.push(item + ': "' + c.etiqueta + '" está mal escrito');
     });
+    faltanGrupos(camposFila, valores).forEach(function (et) { faltan.push(et.join(' o ')); });
     if (faltan.length) errores.push(item + ': falta ' + faltan.join(', '));
     filas.push({ id: id, marca: tr.getAttribute('data-marca'), item: item, valores: valores });
   });

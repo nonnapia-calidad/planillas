@@ -856,8 +856,13 @@ function formularioPersona(u) {
     function (m) {
       var f = m.querySelector('form');
       var cajas = m.querySelectorAll('[name="sector"]');
-      var verTodos = function () { Array.prototype.forEach.call(cajas, function (c) { c.disabled = f.sectorTodos.checked; if (f.sectorTodos.checked) c.checked = false; }); };
-      f.sectorTodos.onchange = verTodos; verTodos();
+      // "Todos" y los sectores se excluyen: marcar uno desmarca el otro (nada queda bloqueado).
+      f.sectorTodos.onchange = function () {
+        if (f.sectorTodos.checked) Array.prototype.forEach.call(cajas, function (c) { c.checked = false; });
+      };
+      Array.prototype.forEach.call(cajas, function (c) {
+        c.onchange = function () { if (c.checked) f.sectorTodos.checked = false; };
+      });
       m.querySelector('[data-m="cancelar"]').onclick = cerrarModal;
       f.onsubmit = function (ev) {
         ev.preventDefault();

@@ -1021,9 +1021,9 @@ function pintarAdmin(pestana) {
           '</td></tr>';
       }).join('') + '</tbody></table></div>';
   } else {
-    cuerpo = '<p>Cuentas de Google de las tablets de cada sector. Una tablet dada de baja deja de funcionar en su próximo uso.</p>' +
+    cuerpo = '<p>Cuentas de Google de las tablets. Cada una muestra las planillas de sus sectores (puede tener más de uno). Una tablet dada de baja deja de funcionar en su próximo uso.</p>' +
       '<button class="boton principal" data-accion="tablet-nueva">+ Agregar tablet</button>' +
-      '<div class="tabla-envoltorio"><table class="tabla-admin"><thead><tr><th>Email de la tablet</th><th>Sector</th><th>Descripción</th><th>Estado</th><th></th></tr></thead><tbody>' +
+      '<div class="tabla-envoltorio"><table class="tabla-admin"><thead><tr><th>Email de la tablet</th><th>Sectores</th><th>Descripción</th><th>Estado</th><th></th></tr></thead><tbody>' +
       (a.dispositivos.map(function (t) {
         return '<tr class="' + (t.activo ? '' : 'inactivo') + '"><td>' + esc(t.email) + '</td><td>' + esc(t.sector) + '</td><td>' + esc(t.descripcion) + '</td>' +
           '<td>' + (t.activo ? 'Activa' : 'De baja') + '</td><td class="acciones">' +
@@ -1105,21 +1105,36 @@ function formularioPin(u) {
 
 function formularioTablet(t) {
   var nuevo = !t;
-  t = t || { email: '', sector: 'Todos', descripcion: '' };
+  t = t || { email: '', sector: '', descripcion: '' };
+  var elegidos = String(t.sector || '').split(',').map(function (s) { return s.trim().toLowerCase(); }).filter(String);
+  var todos = elegidos.indexOf('todos') >= 0;
+  var sectores = E.admin.sectores.filter(function (s) { return s !== 'Todos'; });
   modal('<h2>' + (nuevo ? 'Agregar tablet' : 'Editar tablet') + '</h2><form class="formulario">' +
     '<label>Email de Google de la tablet<input name="email" type="email" required value="' + esc(t.email) + '"' + (nuevo ? '' : ' readonly') + '></label>' +
-    '<label>Sector <span class="chico">(ve solo las planillas de ese sector; "Todos" ve todas)</span><select name="sector">' +
-    E.admin.sectores.map(function (s) { return '<option' + (s === t.sector ? ' selected' : '') + '>' + esc(s) + '</option>'; }).join('') + '</select></label>' +
+    '<fieldset class="sectores"><legend>Sectores <span class="chico">(la tablet muestra las planillas y las personas de esos sectores; ej. una tablet para Tinas y Pasteurizador)</span></legend>' +
+    '<label class="check"><input type="checkbox" name="sectorTodos"' + (todos ? ' checked' : '') + '> <b>Todos</b> (ve todas las planillas)</label>' +
+    '<div class="opciones-sector">' + sectores.map(function (s) {
+      return '<label class="check"><input type="checkbox" name="sector" value="' + esc(s) + '"' + (!todos && elegidos.indexOf(s.toLowerCase()) >= 0 ? ' checked' : '') + '> ' + esc(s) + '</label>';
+    }).join('') + '</div></fieldset>' +
     '<label>Descripción <span class="chico">(ej. "Tablet recibo de leche")</span><input name="descripcion" value="' + esc(t.descripcion) + '"></label>' +
     '<p class="msj-error form-error"></p>' +
     '<div class="fila-botones"><button type="button" class="boton secundario" data-m="cancelar">Cancelar</button>' +
     '<button type="submit" class="boton principal">Guardar</button></div></form>',
     function (m) {
       var f = m.querySelector('form');
+      var cajas = m.querySelectorAll('[name="sector"]');
+      f.sectorTodos.onchange = function () {
+        if (f.sectorTodos.checked) Array.prototype.forEach.call(cajas, function (c) { c.checked = false; });
+      };
+      Array.prototype.forEach.call(cajas, function (c) {
+        c.onchange = function () { if (c.checked) f.sectorTodos.checked = false; };
+      });
       m.querySelector('[data-m="cancelar"]').onclick = cerrarModal;
       f.onsubmit = function (ev) {
         ev.preventDefault();
-        enviarAdmin('adminGuardarDispositivo', { email: f.email.value, sector: f.sector.value, descripcion: f.descripcion.value }, m, 'tablets');
+        var sect = f.sectorTodos.checked ? ['Todos'] : Array.prototype.filter.call(cajas, function (c) { return c.checked; }).map(function (c) { return c.value; });
+        if (!sect.length) { m.querySelector('.form-error').textContent = 'Elegí al menos un sector, o "Todos".'; return; }
+        enviarAdmin('adminGuardarDispositivo', { email: f.email.value, sectores: sect, descripcion: f.descripcion.value }, m, 'tablets');
       };
     });
 }

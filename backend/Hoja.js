@@ -202,10 +202,11 @@ function sectoresDe_(v) {
 }
 
 /** ¿La persona trabaja en ese sector? Un sector "Todos" (tablet o persona) abarca a todos. */
+/** ¿La persona trabaja en ese sector? "sector" puede ser uno o varios (una tablet de "Tinas, Pasteurizador"). */
 function enSector_(sectoresPersona, sector) {
-  var s = texto_(sector).toLowerCase();
-  if (!s || s === 'todos') return true;
-  return (sectoresPersona || ['Todos']).some(function (x) { x = x.toLowerCase(); return x === 'todos' || x === s; });
+  var buscados = sectoresDe_(sector).map(function (s) { return s.toLowerCase(); });
+  if (buscados.indexOf('todos') >= 0) return true;
+  return (sectoresPersona || ['Todos']).some(function (x) { x = x.toLowerCase(); return x === 'todos' || buscados.indexOf(x) >= 0; });
 }
 
 function usuarios_() {

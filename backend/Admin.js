@@ -124,7 +124,8 @@ function asegurarResponsable_(nombre) {
 function accAdminGuardarDispositivo_(p) {
   var email = texto_(p.email).toLowerCase();
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw errorUsuario_('El email de la tablet no parece válido.');
-  var sector = texto_(p.sector) || 'Todos';
+  // Uno o varios sectores (ej. una tablet compartida por Tinas y Pasteurizador), o "Todos".
+  var sector = p.sectores !== undefined && p.sectores !== null ? limpiarSectores_(p.sectores) : (texto_(p.sector) || 'Todos');
   var sh = hoja_(HOJAS.DISPOSITIVOS);
   var mc = mapaColumnas_(sh);
   var fila = leerTabla_(HOJAS.DISPOSITIVOS).filter(function (d) { return texto_(d['Email']).toLowerCase() === email; })[0];

@@ -34,8 +34,7 @@ function planillasVisibles_(cfg, ses) {
   return cfg.planillas.filter(function (pl) {
     if (!pl.activa) return false;
     if (ses.tipo === 'admin') return true;
-    var s = String(ses.sector || '').toLowerCase();
-    return s === 'todos' || s === pl.sector.toLowerCase();
+    return enSector_([pl.sector], ses.sector); // la tablet puede tener uno o varios sectores
   });
 }
 
@@ -61,6 +60,7 @@ function accAbrirPlanilla_(p, ses) {
   var cfg = config_();
   var pl = planillaPermitida_(cfg, p.planillaId, ses);
   var op = operador_(p, ses);
+  operarioDelSector_(pl, op, ses);
   var clave = validarFecha_(p.fecha);
   var esHoy = clave === hoyClave_();
   var reapertura = esHoy ? null : reaperturaDeHoy_(pl, clave);
@@ -154,6 +154,7 @@ function accGuardarPlanilla_(p, ses) {
   var cfg = config_();
   var pl = planillaPermitida_(cfg, p.planillaId, ses);
   var op = operador_(p, ses);
+  operarioDelSector_(pl, op, ses);
   var clave = validarFecha_(p.fecha);
   var esHoy = clave === hoyClave_();
   var reapertura = esHoy ? null : reaperturaDeHoy_(pl, clave);
@@ -712,6 +713,16 @@ function puedeAnular_(f, ctx) {
 function tocarFila_(sh, mc, previa, op, ahora) {
   sh.getRange(previa.fila, mc.mapa['Modificado por'] + 1).setValue(op.nombre);
   sh.getRange(previa.fila, mc.mapa['Modificado el'] + 1).setValue(ahora);
+}
+
+/** En una tablet con varios sectores (ej. Tinas y Pasteurizador), cada persona carga solo las planillas de sus sectores. */
+function operarioDelSector_(pl, op, ses) {
+  if (ses.tipo !== 'tablet') return;
+  var u = usuarios_().filter(function (x) { return x.id === op.id; })[0];
+  if (u && !enSector_(u.sectores, pl.sector)) {
+    throw errorUsuario_(u.nombre + ' no trabaja en ' + pl.sector + ', así que no puede cargar la ' + pl.codigo +
+      '. Si tiene que hacerlo, pedile a un administrador que le agregue el sector.', 'PERMISO');
+  }
 }
 
 /** Solo cuenta como administrador quien entró con su propio Gmail (no con PIN en una tablet). */

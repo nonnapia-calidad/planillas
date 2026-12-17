@@ -10,5 +10,5 @@ window.CONFIG = {
   API_URL: 'https://script.google.com/macros/s/AKfycbxvZlnFiUgCMwA8F-hVLkEOm5pUe4D9q6KgBOa0Ed3JFZPqyef1mNGG6m_sFP4TZYr3/exec',
 
   // "ID de cliente" de Google (el mismo que en backend/Ajustes.js).
-  GOOGLE_CLIENT_ID: 'PEGAR_AQUI_EL_ID_DE_CLIENTE.apps.googleusercontent.com'
+  GOOGLE_CLIENT_ID: '720006787093-sqkt97dma5g0qt97ds6b3s9b1m3udf63.apps.googleusercontent.com'
 };

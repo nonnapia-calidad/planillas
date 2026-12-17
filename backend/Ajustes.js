@@ -8,7 +8,7 @@ var AJUSTES = {
   APP_NOMBRE: 'Planillas Nonna Pía',
 
   // "ID de cliente" de Google (se crea en Google Cloud). Es público: no es una contraseña.
-  GOOGLE_CLIENT_ID: 'PEGAR_AQUI_EL_ID_DE_CLIENTE.apps.googleusercontent.com',
+  GOOGLE_CLIENT_ID: '720006787093-sqkt97dma5g0qt97ds6b3s9b1m3udf63.apps.googleusercontent.com',
 
   // Cuánto dura conectada una tablet de sector antes de pedir de nuevo la cuenta de Google.
   DIAS_SESION_TABLET: 30,

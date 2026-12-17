@@ -1,8 +1,13 @@
 /**
  * Motor de planillas: arma cada planilla según la configuración del Sheet
  * (Config_Planillas, Config_Campos y Listas) y guarda los registros.
- * Formas disponibles: "por_item" (una fila por ítem de una lista, ej. R-002 por tambo).
+ * Formas disponibles:
+ *  - "por_item": una fila por cada ítem de una lista (ej. R-002, una fila por tambo).
+ *  - "filas": registros libres; se agrega una fila cada vez que pasa algo (ej. R-003, cada insumo recibido).
  */
+
+/** Formas de planilla que la app sabe mostrar. */
+var FORMAS = ['por_item', 'filas'];
 
 /* ---------- Lista de planillas con su estado del día ---------- */
 
@@ -42,9 +47,10 @@ function estadoDelDia_(cfg, pl, clave) {
       texto: cargados === 0 ? 'Pendiente hoy' : cargados + ' de ' + total + ' cargados hoy'
     };
   }
+  // Registros libres: no hay un "pendiente", solo se informa cuántos hay.
   return {
-    cargados: cargados, total: 0, pendiente: cargados === 0, completa: false,
-    texto: cargados === 0 ? 'Pendiente hoy' : cargados + ' registro' + (cargados === 1 ? '' : 's') + ' hoy'
+    cargados: cargados, total: 0, pendiente: false, completa: false,
+    texto: cargados === 0 ? 'Sin registros hoy' : cargados + ' registro' + (cargados === 1 ? '' : 's') + ' hoy'
   };
 }
 
@@ -64,6 +70,11 @@ function accAbrirPlanilla_(p, ses) {
   var filas = filasDeFecha_(sh, mc.mapa, clave).map(function (e) {
     var f = filaParaCliente_(e, mc.mapa, pl, camposFila);
     f.puedeEditar = puedeEditar_(f, op, ses, esHoy);
+    f.puedeAnular = f.puedeEditar && pl.forma === 'filas';
+    // Firma posterior (ej. Jefe de planta): cualquiera identificado puede firmar lo que falte, aunque no lo haya cargado.
+    f.puedeFirmar = !f.puedeEditar && f.estado === 'Abierto' && camposFila.some(function (c) {
+      return c.firmaPosterior && f.valores[c.id] === '';
+    });
     return f;
   });
 
@@ -114,7 +125,9 @@ function accGuardarPlanilla_(p, ses) {
   var op = operador_(p, ses);
   var clave = validarFecha_(p.fecha);
   var esHoy = clave === hoyClave_();
-  if (!esHoy && !esAdmin_(op, ses)) {
+  var puedeCargar = esHoy || esAdmin_(op, ses);
+  // En otro día, un operario solo puede completar firmas pendientes (ej. Jefe de planta).
+  if (!puedeCargar && (p.encabezado || (p.filas || []).some(function (f) { return !f.id || f.anular; }))) {
     throw errorUsuario_('Solo se puede cargar en la fecha de hoy. Para corregir otro día, pedíselo a un administrador.');
   }
   var camposFila = camposDe_(cfg, pl.id, 'fila');
@@ -142,20 +155,28 @@ function accGuardarPlanilla_(p, ses) {
     });
     var activos = pl.forma === 'por_item' ? itemsActivos_(cfg, pl).map(function (i) { return i.nombre; }) : [];
 
-    var nuevas = [], cambios = [];
+    var nuevas = [], cambios = [], anulaciones = [];
     (p.filas || []).forEach(function (f, i) {
-      var nombreFila = pl.forma === 'por_item' ? texto_(f.item) : 'Fila ' + (i + 1);
+      var nombreFila = texto_(f.item) || 'Registro ' + (i + 1);
       try {
         var previa = f.id ? porId[String(f.id)] : null;
         if (f.id && !previa) throw errorUsuario_(nombreFila + ': ese registro ya no está en esta fecha. Recargá la planilla.');
         var anteriores = previa ? filaParaCliente_(previa, mc.mapa, pl, camposFila) : null;
-        var limpio = normalizarValores_(cfg, camposFila, f.valores || {}, nombreFila, anteriores ? anteriores.valores : {});
-        if (previa) {
-          if (!puedeEditar_(anteriores, op, ses, esHoy)) {
-            throw errorUsuario_(nombreFila + ': no podés modificar este registro (lo cargó ' + anteriores.creadoPor + ').');
+        if (previa && String(f.marca) !== String(anteriores.marca)) {
+          throw errorUsuario_(nombreFila + ': otra persona lo modificó recién. Recargá la planilla para ver el cambio.', 'CONFLICTO');
+        }
+        if (f.anular) {
+          if (!previa || pl.forma !== 'filas' || !puedeEditar_(anteriores, op, ses, esHoy)) {
+            throw errorUsuario_(nombreFila + ': no podés anular este registro.');
           }
-          if (String(f.marca) !== String(anteriores.marca)) {
-            throw errorUsuario_(nombreFila + ': otra persona lo modificó recién. Recargá la planilla para ver el cambio.', 'CONFLICTO');
+          anulaciones.push({ previa: previa, anteriores: anteriores, nombreFila: nombreFila });
+          return;
+        }
+        var limpio = normalizarValores_(cfg, camposFila, f.valores || {}, nombreFila, anteriores ? anteriores.valores : {});
+        controlarFirmas_(camposFila, limpio, anteriores ? anteriores.valores : {}, op, ses, nombreFila);
+        if (previa) {
+          if (!puedeEditar_(anteriores, op, ses, esHoy) && !soloFirma_(camposFila, anteriores, limpio)) {
+            throw errorUsuario_(nombreFila + ': no podés modificar este registro (lo cargó ' + anteriores.creadoPor + ').');
           }
           cambios.push({ previa: previa, anteriores: anteriores, limpio: limpio, nombreFila: nombreFila });
         } else {
@@ -227,6 +248,18 @@ function accGuardarPlanilla_(p, ses) {
       sh.getRange(desde, mc.mapa['Creado el'] + 1, filasNuevas.length, 1).setNumberFormat('dd/MM/yyyy HH:mm');
       guardadas += filasNuevas.length;
     }
+
+    /* --- registros anulados (no se borran: quedan marcados y en el historial) --- */
+    anulaciones.forEach(function (a) {
+      var fila = a.previa.valores.slice();
+      while (fila.length < mc.ancho) fila.push('');
+      fila[mc.mapa['Estado']] = 'Anulado';
+      fila[mc.mapa['Modificado por']] = op.nombre;
+      fila[mc.mapa['Modificado el']] = ahora;
+      sh.getRange(a.previa.fila, 1, 1, mc.ancho).setValues([fila]);
+      historial.push([ahora, usuarioTexto, pl.codigo, a.anteriores.id, 'Estado', a.anteriores.estado, 'Anulado', texto_(p.motivo)]);
+      guardadas++;
+    });
 
     /* --- correcciones de filas existentes (con historial) --- */
     cambios.forEach(function (c) {
@@ -302,7 +335,43 @@ function comparable_(v) {
   return String(v);
 }
 
+/* ---------- Firmas posteriores ---------- */
+
+/** Un operario solo puede firmar con su propio nombre (el que se identificó con PIN). */
+function controlarFirmas_(campos, limpio, anteriores, op, ses, nombreFila) {
+  if (esAdmin_(op, ses)) return;
+  campos.forEach(function (c) {
+    if (!c.firmaPosterior) return;
+    var v = comparable_(limpio[c.id]), antes = comparable_(anteriores[c.id]);
+    if (v === antes) return;
+    if (antes !== '') throw errorUsuario_(nombreFila + ': "' + c.etiqueta + '" ya está firmado por ' + antes + '. Solo un administrador puede cambiarlo.');
+    if (v !== op.nombre) {
+      throw errorUsuario_(nombreFila + ': "' + c.etiqueta + '" solo lo puede firmar ' + v + ' con su propio PIN.');
+    }
+  });
+}
+
+/** True si lo único que cambia son firmas posteriores que estaban vacías. */
+function soloFirma_(campos, anteriores, limpio) {
+  if (anteriores.estado !== 'Abierto') return false;
+  var hubo = false;
+  var otros = campos.some(function (c) {
+    var antes = comparable_(anteriores.valores[c.id]), despues = comparable_(limpio[c.id]);
+    if (antes === despues) return false;
+    if (c.firmaPosterior && antes === '') { hubo = true; return false; }
+    return true;
+  });
+  return hubo && !otros;
+}
+
 /* ---------- Validación de valores ---------- */
+
+/** "Mostrar si": el campo se usa solo cuando otro campo de la fila tiene cierto valor. */
+function campoVisible_(c, valores) {
+  if (!c.mostrarSi) return true;
+  var v = valores[c.mostrarSi.campo];
+  return String(v === null || v === undefined ? '' : v).trim().toLowerCase() === c.mostrarSi.valor.toLowerCase();
+}
 
 /** Revisa y convierte los valores de una fila según el tipo de cada campo. */
 function normalizarValores_(cfg, campos, valores, nombreFila, anteriores) {
@@ -311,6 +380,7 @@ function normalizarValores_(cfg, campos, valores, nombreFila, anteriores) {
   campos.forEach(function (c) {
     var crudo = valores[c.id];
     var s = crudo === null || crudo === undefined ? '' : String(crudo).trim();
+    if (!campoVisible_(c, valores)) { limpio[c.id] = ''; return; } // no corresponde: queda vacío
     if (s === '') {
       if (c.obligatorio) errores.push('falta "' + c.etiqueta + '"');
       limpio[c.id] = '';
@@ -334,7 +404,7 @@ function normalizarValores_(cfg, campos, valores, nombreFila, anteriores) {
 function faltanGrupos_(campos, valores) {
   var grupos = {}, orden = [];
   campos.forEach(function (c) {
-    if (!c.grupo) return;
+    if (!c.grupo || !campoVisible_(c, valores)) return;
     if (!grupos[c.grupo]) { grupos[c.grupo] = { etiquetas: [], alguno: false }; orden.push(c.grupo); }
     grupos[c.grupo].etiquetas.push(c.etiqueta);
     var v = valores[c.id];
@@ -425,7 +495,7 @@ function enviarAlertas_(pl, clave, alertas, op, ses) {
 function planillaPermitida_(cfg, id, ses) {
   var pl = planillasVisibles_(cfg, ses).filter(function (x) { return x.id === id; })[0];
   if (!pl) throw errorUsuario_('Esa planilla no existe, está dada de baja o no corresponde a esta tablet.', 'PERMISO');
-  if (pl.forma !== 'por_item') throw errorUsuario_('Esta forma de planilla todavía no está disponible en la app.');
+  if (FORMAS.indexOf(pl.forma) < 0) throw errorUsuario_('Esta forma de planilla todavía no está disponible en la app.');
   return pl;
 }
 
@@ -460,7 +530,8 @@ function campoParaCliente_(cfg, c, usados) {
   return {
     id: c.id, etiqueta: c.etiqueta, tipo: c.tipo, opciones: opciones, obligatorio: c.obligatorio, grupo: c.grupo,
     suma: c.suma, min: c.min, max: c.max, decimales: c.decimales, alertaSi: c.alertaSi,
-    valorInicial: c.valorInicial, nivel: c.nivel
+    valorInicial: c.valorInicial, nivel: c.nivel, mostrarSi: c.mostrarSi, firmaPosterior: c.firmaPosterior,
+    fijas: c.tipo === 'lista' && !cfg.listas[c.lista] // opciones escritas en el campo (ej. "Bueno, Malo"), no una lista
   };
 }
 
@@ -487,7 +558,7 @@ function filaParaCliente_(e, mapa, pl, campos) {
 
 /** Reglas para corregir: el administrador siempre; el operario, lo suyo y del mismo día. */
 function puedeEditar_(f, op, ses, esHoy) {
-  if (f.estado === 'Cerrado') return false;
+  if (f.estado === 'Cerrado' || f.estado === 'Anulado') return false;
   if (esAdmin_(op, ses)) return true;
   return esHoy && f.creadoPor === op.nombre;
 }

@@ -5,14 +5,12 @@
  */
 
 function accAdminDatos_() {
-  var sectores = {};
-  config_().planillas.forEach(function (p) { if (p.sector) sectores[p.sector] = true; });
   return {
     usuarios: usuarios_().slice().sort(function (a, b) {
       return (b.activo - a.activo) || a.nombre.localeCompare(b.nombre, 'es');
     }),
     dispositivos: dispositivos_(),
-    sectores: ['Todos'].concat(Object.keys(sectores).sort())
+    sectores: ['Todos'].concat(sectoresConocidos_())
   };
 }
 

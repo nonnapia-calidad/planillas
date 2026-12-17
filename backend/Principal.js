@@ -17,7 +17,18 @@ var ACCIONES = {
   adminCambiarPin: { admin: true, fn: function (p, s) { return accAdminCambiarPin_(p, s); } },
   adminActivarUsuario: { admin: true, fn: function (p, s) { return accAdminActivarUsuario_(p, s); } },
   adminGuardarDispositivo: { admin: true, fn: function (p, s) { return accAdminGuardarDispositivo_(p, s); } },
-  adminActivarDispositivo: { admin: true, fn: function (p, s) { return accAdminActivarDispositivo_(p, s); } }
+  adminActivarDispositivo: { admin: true, fn: function (p, s) { return accAdminActivarDispositivo_(p, s); } },
+  // Editor de planillas y listas
+  adminConfig: { admin: true, fn: function (p) { return accAdminConfig_(p); } },
+  adminGuardarPlanilla: { admin: true, fn: function (p) { return accAdminGuardarPlanilla_(p); } },
+  adminActivarPlanilla: { admin: true, fn: function (p) { return accAdminActivarPlanilla_(p); } },
+  adminOrdenarPlanillas: { admin: true, fn: function (p) { return accAdminOrdenarPlanillas_(p); } },
+  adminGuardarCampo: { admin: true, fn: function (p) { return accAdminGuardarCampo_(p); } },
+  adminActivarCampo: { admin: true, fn: function (p) { return accAdminActivarCampo_(p); } },
+  adminOrdenarCampos: { admin: true, fn: function (p) { return accAdminOrdenarCampos_(p); } },
+  adminGuardarItemLista: { admin: true, fn: function (p) { return accAdminGuardarItemLista_(p); } },
+  adminActivarItemLista: { admin: true, fn: function (p) { return accAdminActivarItemLista_(p); } },
+  adminOrdenarLista: { admin: true, fn: function (p) { return accAdminOrdenarLista_(p); } }
 };
 
 /** Al abrir la dirección del servidor en el navegador muestra si está funcionando (sin datos privados). */

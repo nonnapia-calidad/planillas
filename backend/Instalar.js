@@ -5,6 +5,8 @@
  * - Genera la clave secreta para proteger los PIN.
  * - Da de alta como primer administrador a la cuenta dueña del script.
  * Se puede volver a ejecutar sin riesgo: no borra ni duplica nada que ya exista.
+ * Al ejecutarla de nuevo agrega lo que falte de DatosIniciales.js (planillas, campos e ítems
+ * de listas nuevos) sin tocar lo que ya está, y aplica los cambios de nombre de sector indicados ahí.
  */
 function instalar() {
   var props = PropertiesService.getScriptProperties();
@@ -24,21 +26,20 @@ function instalar() {
 
   var datos = typeof DATOS_INICIALES !== 'undefined' ? DATOS_INICIALES : { planillas: [], campos: [], listas: {} };
 
-  if (crearHojaConfig_(libro, HOJAS.PLANILLAS)) {
-    escribirObjetos_(libro.getSheetByName(HOJAS.PLANILLAS), datos.planillas);
-  }
-  if (crearHojaConfig_(libro, HOJAS.CAMPOS)) {
-    escribirObjetos_(libro.getSheetByName(HOJAS.CAMPOS), datos.campos);
-  }
-  if (crearHojaConfig_(libro, HOJAS.LISTAS)) {
-    var filas = [];
-    Object.keys(datos.listas).forEach(function (lista) {
-      datos.listas[lista].forEach(function (item, i) {
-        filas.push({ 'Lista': lista, 'ID': item.id, 'Nombre': item.nombre, 'Activo': 'SÍ', 'Orden': i + 1 });
-      });
+  // Configuración: se crea la hoja si falta y se agrega solo lo que no existe todavía.
+  [HOJAS.PLANILLAS, HOJAS.CAMPOS, HOJAS.LISTAS].forEach(function (n) {
+    crearHojaConfig_(libro, n);
+    asegurarColumnas_(libro.getSheetByName(n), CABECERAS[n]);
+  });
+  agregarFaltantes_(HOJAS.PLANILLAS, datos.planillas, function (o) { return texto_(o['ID']); });
+  agregarFaltantes_(HOJAS.CAMPOS, datos.campos, function (o) { return texto_(o['ID planilla']) + '|' + texto_(o['ID campo']); });
+  var items = [];
+  Object.keys(datos.listas).forEach(function (lista) {
+    datos.listas[lista].forEach(function (item, i) {
+      items.push({ 'Lista': lista, 'ID': item.id, 'Nombre': item.nombre, 'Activo': 'SÍ', 'Orden': i + 1 });
     });
-    escribirObjetos_(libro.getSheetByName(HOJAS.LISTAS), filas);
-  }
+  });
+  agregarFaltantes_(HOJAS.LISTAS, items, function (o) { return texto_(o['Lista']) + '|' + texto_(o['ID']); });
   if (crearHojaConfig_(libro, HOJAS.USUARIOS)) {
     var email = Session.getEffectiveUser().getEmail().toLowerCase();
     escribirObjetos_(libro.getSheetByName(HOJAS.USUARIOS), [{
@@ -48,6 +49,7 @@ function instalar() {
   }
   crearHojaConfig_(libro, HOJAS.DISPOSITIVOS);
   crearHojaConfig_(libro, HOJAS.HISTORIAL);
+  renombrarSectores_(datos.renombrarSectores || {});
 
   // Hojas de registros de cada planilla
   borrarCache_();
@@ -96,11 +98,38 @@ function crearHojaConfig_(libro, nombre) {
   return true;
 }
 
+/** Agrega al final de la hoja las filas cuyo identificador no esté todavía. */
+function agregarFaltantes_(nombreHoja, objetos, clave) {
+  if (!objetos || !objetos.length) return;
+  var existentes = {};
+  leerTabla_(nombreHoja).forEach(function (o) { existentes[clave(o)] = true; });
+  var nuevos = objetos.filter(function (o) { return !existentes[clave(o)]; });
+  escribirObjetos_(libro_().getSheetByName(nombreHoja), nuevos);
+  if (nuevos.length) Logger.log(nombreHoja + ': ' + nuevos.length + ' fila(s) nueva(s).');
+}
+
+/** Cambia el nombre de un sector en las planillas y en las tablets (ej. "Recibo de leche" → "Recibo"). */
+function renombrarSectores_(cambios) {
+  Object.keys(cambios).forEach(function (viejo) {
+    [HOJAS.PLANILLAS, HOJAS.DISPOSITIVOS].forEach(function (n) {
+      var sh = libro_().getSheetByName(n);
+      if (!sh) return;
+      var mc = mapaColumnas_(sh);
+      leerTabla_(n).forEach(function (o) {
+        if (texto_(o['Sector']) === viejo) {
+          sh.getRange(o._fila, mc.mapa['Sector'] + 1).setValue(cambios[viejo]);
+          Logger.log(n + ': sector "' + viejo + '" → "' + cambios[viejo] + '".');
+        }
+      });
+    });
+  });
+}
+
 function escribirObjetos_(sh, objetos) {
   if (!objetos || !objetos.length) return;
   var cab = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0];
   var filas = objetos.map(function (o) {
     return cab.map(function (c) { return o[c] === undefined ? '' : o[c]; });
   });
-  sh.getRange(2, 1, filas.length, cab.length).setValues(filas);
+  sh.getRange(sh.getLastRow() + 1, 1, filas.length, cab.length).setValues(filas);
 }

@@ -1,0 +1,313 @@
+/**
+ * Editor de planillas y listas (solo administradores con su propio Gmail; lo controla despachar_).
+ * Nunca se borra nada: planillas, campos e ítems de listas se dan de baja y los registros viejos se conservan.
+ */
+
+var TIPOS_CAMPO = [
+  { id: 'texto', nombre: 'Texto corto' },
+  { id: 'texto_largo', nombre: 'Texto largo' },
+  { id: 'numero', nombre: 'Número' },
+  { id: 'fecha', nombre: 'Fecha' },
+  { id: 'hora', nombre: 'Hora' },
+  { id: 'lista', nombre: 'Lista de opciones' },
+  { id: 'si_no', nombre: 'Sí / No' },
+  { id: 'cumple', nombre: 'Cumple / No cumple' },
+  { id: 'neg_pos', nombre: 'Negativo / Positivo' }
+];
+
+var NOMBRES_FORMA = { por_item: 'Una fila por ítem de una lista', filas: 'Registros libres' };
+
+/* ---------- Leer todo para el editor ---------- */
+
+function accAdminConfig_() {
+  borrarCache_();
+  var cfg = config_();
+  var crudo = function (hoja) {
+    return leerTabla_(hoja).map(function (o) {
+      var r = {};
+      Object.keys(o).forEach(function (k) { if (k !== '_fila') r[k] = texto_(o[k]); });
+      return r;
+    });
+  };
+  return {
+    planillas: crudo(HOJAS.PLANILLAS).filter(function (p) { return p['ID']; }),
+    campos: crudo(HOJAS.CAMPOS).filter(function (c) { return c['ID planilla'] && c['ID campo']; }),
+    listas: Object.keys(cfg.listas).sort(function (a, b) { return a.localeCompare(b, 'es'); })
+      .map(function (n) { return { nombre: n, items: cfg.listas[n] }; }),
+    sectores: sectoresConocidos_(),
+    tipos: TIPOS_CAMPO,
+    formas: FORMAS.map(function (f) { return { id: f, nombre: NOMBRES_FORMA[f] || f }; })
+  };
+}
+
+function sectoresConocidos_() {
+  var s = {};
+  config_().planillas.forEach(function (p) { if (p.sector) s[p.sector] = true; });
+  dispositivos_().forEach(function (d) { if (d.sector && d.sector !== 'Todos') s[d.sector] = true; });
+  return Object.keys(s).sort(function (a, b) { return a.localeCompare(b, 'es'); });
+}
+
+/* ---------- Planillas ---------- */
+
+function accAdminGuardarPlanilla_(p) {
+  var sh = hoja_(HOJAS.PLANILLAS);
+  var mc = asegurarColumnas_(sh, CABECERAS[HOJAS.PLANILLAS]);
+  var filas = leerTabla_(HOJAS.PLANILLAS);
+  var codigo = texto_(p.codigo), nombre = texto_(p.nombre).replace(/\s+/g, ' ');
+  var sector = texto_(p.sector).replace(/\s+/g, ' ');
+  if (!codigo) throw errorUsuario_('Escribí el código de la planilla (ej. R-PA-PR-013).');
+  if (nombre.length < 3) throw errorUsuario_('Escribí el nombre de la planilla.');
+  if (!sector) throw errorUsuario_('Elegí o escribí el sector.');
+  var actual = p.id ? filas.filter(function (f) { return texto_(f['ID']) === String(p.id); })[0] : null;
+  if (p.id && !actual) throw errorUsuario_('No se encontró esa planilla.');
+  var repetida = filas.filter(function (f) {
+    return texto_(f['Código']).toLowerCase() === codigo.toLowerCase() && (!actual || f._fila !== actual._fila);
+  })[0];
+  if (repetida) throw errorUsuario_('Ya hay una planilla con el código ' + codigo + '.');
+
+  var forma = actual ? texto_(actual['Forma']) : texto_(p.forma);
+  if (FORMAS.indexOf(forma) < 0) throw errorUsuario_('Elegí la forma de la planilla.');
+  var listaBase = texto_(p.listaBase);
+  if (forma === 'por_item') {
+    if (!config_().listas[listaBase]) throw errorUsuario_('Elegí la lista que da una fila por ítem (ej. Tambos).');
+  } else listaBase = '';
+
+  var datos = {
+    'Código': codigo, 'Nombre': nombre, 'Sector': sector, 'Lista base': listaBase,
+    'Etiqueta ítem': texto_(p.etiquetaItem) || (forma === 'por_item' ? 'Ítem' : ''),
+    'Revisión': texto_(p.revision), 'FR': texto_(p.fr), 'FV': texto_(p.fv),
+    'Elaboró': texto_(p.elaboro), 'Revisó': texto_(p.reviso), 'Aprobó': texto_(p.aprobo)
+  };
+  if (actual) {
+    if (forma === 'por_item' && datos['Etiqueta ítem'] !== texto_(actual['Etiqueta ítem'])) {
+      renombrarColumna_(texto_(actual['Hoja de registros']), texto_(actual['Etiqueta ítem']), datos['Etiqueta ítem']);
+    }
+    escribirCampos_(sh, mc, actual._fila, datos);
+  } else {
+    var id = idUnico_(slug_(codigo).toUpperCase() || 'P', filas.map(function (f) { return texto_(f['ID']); }));
+    datos['ID'] = id;
+    datos['Forma'] = forma;
+    datos['Hoja de registros'] = nombreHojaNueva_(id + '_' + slug_(nombre).slice(0, 24));
+    datos['Estado'] = 'Activa';
+    datos['Orden'] = filas.reduce(function (m, f) { return Math.max(m, Number(f['Orden']) || 0); }, 0) + 1;
+    agregarFila_(sh, mc, datos);
+  }
+  borrarCache_();
+  return accAdminConfig_();
+}
+
+function accAdminActivarPlanilla_(p) {
+  var fila = leerTabla_(HOJAS.PLANILLAS).filter(function (f) { return texto_(f['ID']) === String(p.id); })[0];
+  if (!fila) throw errorUsuario_('No se encontró esa planilla.');
+  var sh = hoja_(HOJAS.PLANILLAS);
+  escribirCampos_(sh, mapaColumnas_(sh), fila._fila, { 'Estado': p.activo ? 'Activa' : 'Baja' });
+  borrarCache_();
+  return accAdminConfig_();
+}
+
+function accAdminOrdenarPlanillas_(p) {
+  ordenarFilas_(HOJAS.PLANILLAS, p.ids, function (f) { return texto_(f['ID']); });
+  return accAdminConfig_();
+}
+
+/* ---------- Campos ---------- */
+
+function accAdminGuardarCampo_(p) {
+  var cfg = config_();
+  var pl = cfg.planillas.filter(function (x) { return x.id === String(p.planilla); })[0];
+  if (!pl) throw errorUsuario_('No se encontró esa planilla.');
+  var sh = hoja_(HOJAS.CAMPOS);
+  var mc = asegurarColumnas_(sh, CABECERAS[HOJAS.CAMPOS]);
+  var todas = leerTabla_(HOJAS.CAMPOS);
+  var deLaPlanilla = todas.filter(function (f) { return texto_(f['ID planilla']) === pl.id; });
+  var actual = p.id ? deLaPlanilla.filter(function (f) { return texto_(f['ID campo']) === String(p.id); })[0] : null;
+  if (p.id && !actual) throw errorUsuario_('No se encontró ese campo.');
+
+  var etiqueta = texto_(p.etiqueta).replace(/\s+/g, ' ');
+  if (!etiqueta) throw errorUsuario_('Escribí el nombre del campo (como figura en la planilla de papel).');
+  if (etiqueta.length > 80) throw errorUsuario_('El nombre del campo es muy largo.');
+  var reservados = ['id', 'fecha'].concat(COLS_AUDITORIA.map(function (x) { return x.toLowerCase(); }));
+  if (pl.forma === 'por_item') reservados.push(pl.etiquetaItem.toLowerCase());
+  if (reservados.indexOf(etiqueta.toLowerCase()) >= 0) throw errorUsuario_('"' + etiqueta + '" es un nombre reservado de la app. Elegí otro.');
+  var repetido = deLaPlanilla.filter(function (f) {
+    return texto_(f['Etiqueta']).toLowerCase() === etiqueta.toLowerCase() && (!actual || f._fila !== actual._fila);
+  })[0];
+  if (repetido) throw errorUsuario_('Esta planilla ya tiene un campo llamado "' + etiqueta + '".');
+
+  var tipo = texto_(p.tipo);
+  if (!TIPOS_CAMPO.some(function (t) { return t.id === tipo; })) throw errorUsuario_('Elegí el tipo de campo.');
+  var lista = tipo === 'lista' ? texto_(p.lista) : '';
+  if (tipo === 'lista' && !lista) throw errorUsuario_('Elegí la lista o escribí las opciones separadas por coma.');
+  if (tipo === 'lista' && !cfg.listas[lista] && lista.indexOf(',') < 0) {
+    throw errorUsuario_('"' + lista + '" no es una lista. Elegí una lista o escribí al menos dos opciones separadas por coma.');
+  }
+
+  var obligatorio = texto_(p.obligatorio);
+  if (/^s[ií]$/i.test(obligatorio)) obligatorio = 'SÍ';
+  else if (!obligatorio || /^no$/i.test(obligatorio)) obligatorio = 'NO';
+  else if (!grupoObligatorio_(obligatorio)) throw errorUsuario_('En "Obligatorio" poné SÍ, NO o "Uno de: <nombre del grupo>".');
+
+  var numeros = {};
+  [['min', 'Mínimo'], ['max', 'Máximo'], ['decimales', 'Decimales']].forEach(function (par) {
+    var v = texto_(p[par[0]]);
+    if (v !== '' && numeroONull_(v) === null) throw errorUsuario_('"' + par[1] + '" tiene que ser un número.');
+    numeros[par[1]] = v === '' ? '' : String(numeroONull_(v)).replace('.', ',');
+  });
+
+  var mostrarSi = texto_(p.mostrarSi);
+  if (mostrarSi) {
+    var cond = condicion_(mostrarSi);
+    var otro = cond && deLaPlanilla.filter(function (f) { return texto_(f['ID campo']) === cond.campo; })[0];
+    if (!otro) throw errorUsuario_('"Mostrar si" tiene que ser "<ID de otro campo> = <valor>", por ejemplo "liofilizado = Sí".');
+    if (actual && cond.campo === texto_(actual['ID campo'])) throw errorUsuario_('Un campo no puede depender de sí mismo.');
+  }
+
+  var nivel = actual ? (texto_(actual['Nivel']) || 'Fila') : (texto_(p.nivel).toLowerCase() === 'encabezado' ? 'Encabezado' : 'Fila');
+  var datos = {
+    'Etiqueta': etiqueta, 'Tipo': tipo, 'Lista o valores': lista, 'Obligatorio': obligatorio,
+    'Suma total': p.suma && tipo === 'numero' ? 'SÍ' : 'NO',
+    'Mínimo': numeros['Mínimo'], 'Máximo': numeros['Máximo'], 'Decimales': numeros['Decimales'],
+    'Alerta si': texto_(p.alertaSi), 'Valor inicial': p.valorInicial === 'operador' ? 'operador' : '',
+    'Mostrar si': mostrarSi, 'Firma posterior': p.firmaPosterior ? 'SÍ' : 'NO'
+  };
+  if (actual) {
+    var viejo = texto_(actual['Etiqueta']);
+    if (viejo !== etiqueta) {
+      renombrarColumna_(nivel === 'Encabezado' ? pl.hoja + '_Encabezado' : pl.hoja, viejo, etiqueta);
+    }
+    escribirCampos_(sh, mc, actual._fila, datos);
+  } else {
+    datos['ID planilla'] = pl.id;
+    datos['ID campo'] = idUnico_(slug_(etiqueta) || 'campo', deLaPlanilla.map(function (f) { return texto_(f['ID campo']); }));
+    datos['Nivel'] = nivel;
+    datos['Activo'] = 'SÍ';
+    datos['Orden'] = deLaPlanilla.reduce(function (m, f) { return Math.max(m, Number(f['Orden']) || 0); }, 0) + 1;
+    agregarFila_(sh, mc, datos);
+  }
+  borrarCache_();
+  return accAdminConfig_();
+}
+
+function accAdminActivarCampo_(p) {
+  var fila = leerTabla_(HOJAS.CAMPOS).filter(function (f) {
+    return texto_(f['ID planilla']) === String(p.planilla) && texto_(f['ID campo']) === String(p.id);
+  })[0];
+  if (!fila) throw errorUsuario_('No se encontró ese campo.');
+  var sh = hoja_(HOJAS.CAMPOS);
+  escribirCampos_(sh, mapaColumnas_(sh), fila._fila, { 'Activo': p.activo ? 'SÍ' : 'NO' });
+  borrarCache_();
+  return accAdminConfig_();
+}
+
+function accAdminOrdenarCampos_(p) {
+  ordenarFilas_(HOJAS.CAMPOS, p.ids, function (f) {
+    return texto_(f['ID planilla']) === String(p.planilla) ? texto_(f['ID campo']) : null;
+  });
+  return accAdminConfig_();
+}
+
+/* ---------- Listas ---------- */
+
+function accAdminGuardarItemLista_(p) {
+  var lista = texto_(p.lista).replace(/\s+/g, ' ');
+  var nombre = texto_(p.nombre).replace(/\s+/g, ' ');
+  if (!lista) throw errorUsuario_('Falta el nombre de la lista.');
+  if (lista.indexOf(',') >= 0) throw errorUsuario_('El nombre de la lista no puede tener comas.');
+  if (!nombre) throw errorUsuario_('Escribí el nombre del ítem.');
+  if (nombre.indexOf(',') >= 0) throw errorUsuario_('El nombre del ítem no puede tener comas.');
+  var sh = hoja_(HOJAS.LISTAS);
+  var mc = asegurarColumnas_(sh, CABECERAS[HOJAS.LISTAS]);
+  var items = leerTabla_(HOJAS.LISTAS).filter(function (f) { return texto_(f['Lista']) === lista; });
+  var actual = p.id ? items.filter(function (f) { return texto_(f['ID']) === String(p.id); })[0] : null;
+  if (p.id && !actual) throw errorUsuario_('No se encontró ese ítem.');
+  var repetido = items.filter(function (f) {
+    return esSi_(f['Activo']) && texto_(f['Nombre']).toLowerCase() === nombre.toLowerCase() && (!actual || f._fila !== actual._fila);
+  })[0];
+  if (repetido) throw errorUsuario_('Ya hay un ítem activo llamado "' + nombre + '" en ' + lista + '.');
+  if (actual) {
+    escribirCampos_(sh, mc, actual._fila, { 'Nombre': nombre });
+  } else {
+    agregarFila_(sh, mc, {
+      'Lista': lista, 'ID': 'L' + generarId_(), 'Nombre': nombre, 'Activo': 'SÍ',
+      'Orden': items.reduce(function (m, f) { return Math.max(m, Number(f['Orden']) || 0); }, 0) + 1
+    });
+  }
+  borrarCache_();
+  return accAdminConfig_();
+}
+
+function accAdminActivarItemLista_(p) {
+  var fila = leerTabla_(HOJAS.LISTAS).filter(function (f) {
+    return texto_(f['Lista']) === String(p.lista) && texto_(f['ID']) === String(p.id);
+  })[0];
+  if (!fila) throw errorUsuario_('No se encontró ese ítem.');
+  var sh = hoja_(HOJAS.LISTAS);
+  escribirCampos_(sh, mapaColumnas_(sh), fila._fila, { 'Activo': p.activo ? 'SÍ' : 'NO' });
+  borrarCache_();
+  return accAdminConfig_();
+}
+
+function accAdminOrdenarLista_(p) {
+  ordenarFilas_(HOJAS.LISTAS, p.ids, function (f) {
+    return texto_(f['Lista']) === String(p.lista) ? texto_(f['ID']) : null;
+  });
+  return accAdminConfig_();
+}
+
+/* ---------- Ayudas del editor ---------- */
+
+/** Escribe solo las columnas indicadas de una fila (en una sola operación). */
+function escribirCampos_(sh, mc, numFila, datos) {
+  var fila = sh.getRange(numFila, 1, 1, mc.ancho).getValues()[0];
+  Object.keys(datos).forEach(function (k) { if (k in mc.mapa) fila[mc.mapa[k]] = datos[k]; });
+  sh.getRange(numFila, 1, 1, mc.ancho).setValues([fila]);
+}
+
+function agregarFila_(sh, mc, datos) {
+  var fila = new Array(mc.ancho).fill('');
+  Object.keys(datos).forEach(function (k) { if (k in mc.mapa) fila[mc.mapa[k]] = datos[k]; });
+  var n = sh.getLastRow() + 1;
+  sh.getRange(n, 1, 1, mc.ancho).setNumberFormat('@').setValues([fila.map(function (v) { return String(v); })]);
+}
+
+/** Pone Orden 1, 2, 3… según la lista de IDs recibida (los que no están en la lista no cambian). */
+function ordenarFilas_(hoja, ids, idDe) {
+  if (!Array.isArray(ids) || !ids.length) throw errorUsuario_('No llegó el orden nuevo.');
+  var sh = hoja_(hoja);
+  var mc = mapaColumnas_(sh);
+  leerTabla_(hoja).forEach(function (f) {
+    var id = idDe(f);
+    var i = id === null ? -1 : ids.indexOf(id);
+    if (i >= 0) sh.getRange(f._fila, mc.mapa['Orden'] + 1).setValue(String(i + 1));
+  });
+  borrarCache_();
+}
+
+/** Cambia el título de una columna en una hoja de registros (así no se pierden los datos al renombrar un campo). */
+function renombrarColumna_(nombreHoja, viejo, nuevo) {
+  var sh = libro_().getSheetByName(nombreHoja);
+  if (!sh || !viejo || viejo === nuevo) return;
+  var mc = mapaColumnas_(sh);
+  if (!(viejo in mc.mapa)) return;
+  if (nuevo in mc.mapa) throw errorUsuario_('La hoja ' + nombreHoja + ' ya tiene una columna "' + nuevo + '".');
+  sh.getRange(1, mc.mapa[viejo] + 1).setValue(nuevo);
+}
+
+/** "Temp. (°C)" → "temp_c" */
+function slug_(s) {
+  return texto_(s).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '')
+    .replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 30);
+}
+
+function idUnico_(base, usados) {
+  var bajos = usados.map(function (u) { return String(u).toLowerCase(); });
+  var id = base, n = 2;
+  while (bajos.indexOf(id.toLowerCase()) >= 0) id = base + '_' + (n++);
+  return id;
+}
+
+function nombreHojaNueva_(base) {
+  var nombre = base, n = 2;
+  while (libro_().getSheetByName(nombre) || libro_().getSheetByName(nombre + '_Encabezado')) nombre = base + '_' + (n++);
+  return nombre;
+}

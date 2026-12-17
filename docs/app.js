@@ -239,13 +239,13 @@ function pintarInicio() {
   $app.innerHTML = '<section class="inicio">' +
     '<h2>' + esc(fechaLarga(E.info.hoy)) + '</h2>' +
     (html || '<p class="msj">No hay planillas habilitadas para esta tablet.</p>') +
-    (E.info.tipo === 'admin' ? '<button class="boton secundario grande" data-accion="admin">⚙ Administración: personas y tablets</button>' : '') +
+    (E.info.tipo === 'admin' ? '<button class="boton secundario grande" data-accion="admin">⚙ Administración: personas, tablets, planillas y listas</button>' : '') +
     '</section>';
 }
 
 function tarjetaPlanilla(p) {
   var h = p.hoy;
-  var clase = h.pendiente ? 'pendiente' : (h.completa ? 'completa' : 'en-curso');
+  var clase = h.pendiente ? 'pendiente' : (h.completa ? 'completa' : (h.cargados ? 'en-curso' : 'sin-registros'));
   return '<button class="tarjeta-planilla ' + clase + '" data-accion="abrir" data-id="' + esc(p.id) + '">' +
     '<span class="codigo">' + esc(p.codigo) + '</span>' +
     '<span class="nombre">' + esc(p.nombre) + '</span>' +
@@ -385,9 +385,20 @@ function pintarPlanilla() {
   var d = E.planilla, pl = d.planilla;
   pintarEncabezado();
   var camposFila = camposDe('fila'), camposEnc = camposDe('encabezado');
+  var esLibre = pl.forma === 'filas';
   var porItem = {};
   d.filas.forEach(function (f) { porItem[f.item.toLowerCase()] = f; });
   var hayTotales = camposFila.some(function (c) { return c.suma; });
+  var hayFirmas = d.filas.some(function (f) { return f.puedeFirmar; });
+  var filasHtml;
+  if (esLibre) {
+    E.numNuevas = 0;
+    filasHtml = d.filas.map(function (f, i) { return filaHtml({ nombre: 'Registro ' + (i + 1), corto: String(i + 1), activo: true }, f, camposFila); }).join('');
+    // Si no hay nada cargado hoy, ya aparece una fila vacía para empezar.
+    if (d.puedeCargar && !d.filas.some(function (f) { return f.estado !== 'Anulado'; })) filasHtml += filaNuevaHtml(camposFila);
+  } else {
+    filasHtml = d.items.map(function (it) { return filaHtml(it, porItem[it.nombre.toLowerCase()], camposFila); }).join('');
+  }
 
   $app.innerHTML = '<section class="planilla">' +
     cabeceraPapel(pl) +
@@ -395,19 +406,20 @@ function pintarPlanilla() {
     (d.fecha !== d.hoy ? '<span class="etiqueta-aviso">Estás viendo otro día' + (d.puedeCargar ? '' : ' (solo lectura)') + '</span>' : '') +
     '<span class="chico">Cargando como <b>' + esc(d.operador) + '</b></span></div>' +
     '<div id="banner-alerta"></div>' +
-    '<div class="tabla-envoltorio"><table class="tabla-planilla"><thead><tr><th class="col-item">' + esc(pl.etiquetaItem) + '</th>' +
+    '<div class="tabla-envoltorio"><table class="tabla-planilla"><thead><tr><th class="col-item">' + esc(esLibre ? 'N°' : pl.etiquetaItem) + '</th>' +
     camposFila.map(function (c) { return '<th>' + esc(c.etiqueta) + notaObligatorio(c, camposFila) + '</th>'; }).join('') +
     '<th class="col-estado">Cargó</th></tr></thead><tbody>' +
-    d.items.map(function (it) { return filaHtml(it, porItem[it.nombre.toLowerCase()], camposFila); }).join('') +
+    filasHtml +
     '</tbody>' +
     (hayTotales ? '<tfoot><tr><th class="col-item">Totales</th>' + camposFila.map(function (c) {
       return '<td class="total" data-total="' + esc(c.id) + '"></td>';
     }).join('') + '<td></td></tr></tfoot>' : '') +
     '</table></div>' +
+    (esLibre && d.puedeCargar ? '<button class="boton secundario agregar-registro" data-accion="agregar-registro">+ Agregar registro</button>' : '') +
     camposEnc.map(function (c) { return campoEncabezado(c); }).join('') +
     '<div class="barra-guardar"><button class="boton secundario" data-accion="volver">← Volver</button>' +
     '<span id="estado-cambios" class="estado-cambios"></span>' +
-    (d.puedeCargar ? '<button class="boton principal" data-accion="guardar">💾 Guardar</button>' : '') + '</div>' +
+    (d.puedeCargar || hayFirmas ? '<button class="boton principal" data-accion="guardar">💾 Guardar</button>' : '') + '</div>' +
     '</section>';
 
   var sec = $app.querySelector('.planilla');
@@ -431,7 +443,75 @@ function pintarPlanilla() {
   });
   $app.querySelectorAll('.segmentado').forEach(pintarSegmentado);
   $app.querySelectorAll('.ctl').forEach(function (el) { validarControl(el); });
+  $app.querySelectorAll('tbody tr[data-item]').forEach(aplicarCondiciones);
   recalcular();
+}
+
+/** Fila vacía para un registro libre nuevo. */
+function filaNuevaHtml(campos) {
+  E.numNuevas = (E.numNuevas || 0) + 1;
+  var n = E.planilla.filas.length + E.numNuevas;
+  return filaHtml({ nombre: 'Registro ' + n, corto: String(n), activo: true, nueva: true }, null, campos);
+}
+
+function agregarRegistro() {
+  var tbody = $app.querySelector('.tabla-planilla tbody');
+  tbody.insertAdjacentHTML('beforeend', filaNuevaHtml(camposDe('fila')));
+  var tr = tbody.lastElementChild;
+  tr.querySelectorAll('.segmentado').forEach(pintarSegmentado);
+  aplicarCondiciones(tr);
+  var primero = tr.querySelector('.ctl:not([disabled])');
+  if (primero && primero.focus) primero.focus();
+  tr.scrollIntoView({ block: 'nearest' });
+}
+
+/** "Mostrar si": deshabilita y vacía los campos que no corresponden según otro campo de la misma fila. */
+function aplicarCondiciones(tr) {
+  camposDe('fila').forEach(function (c) {
+    if (!c.mostrarSi) return;
+    var el = tr.querySelector('[data-campo="' + c.id + '"]');
+    if (!el) return;
+    var origen = leerValor(tr.querySelector('[data-campo="' + c.mostrarSi.campo + '"]'));
+    var aplica = origen.toLowerCase() === c.mostrarSi.valor.toLowerCase();
+    var td = el.closest('td');
+    td.classList.toggle('no-aplica', !aplica);
+    if (tr.classList.contains('bloqueada')) return;
+    var controles = el.classList.contains('segmentado') ? el.querySelectorAll('button') : [el];
+    Array.prototype.forEach.call(controles, function (x) { x.disabled = !aplica; });
+    if (!aplica && leerValor(el) !== '') {
+      if (el.classList.contains('segmentado')) { el.setAttribute('data-valor', ''); pintarSegmentado(el); } else el.value = '';
+    }
+  });
+}
+
+function campoAplica(c, tr) {
+  if (!c.mostrarSi) return true;
+  return leerValor(tr.querySelector('[data-campo="' + c.mostrarSi.campo + '"]')).toLowerCase() === c.mostrarSi.valor.toLowerCase();
+}
+
+/** Anular un registro libre (no se borra: queda marcado y en el historial). */
+function anularRegistro(b) {
+  var tr = b.closest('tr');
+  if (E.sucio) { aviso('Primero guardá (o descartá) los cambios de la planilla.', 'error'); return; }
+  confirmar('¿Anular el ' + tr.getAttribute('data-item').toLowerCase() + '? No se borra: queda marcado como anulado y en el historial.', 'Anular', function () {
+    var d = E.planilla;
+    api('guardarPlanilla', { planillaId: d.planilla.id, fecha: d.fecha,
+      filas: [{ id: tr.getAttribute('data-id'), marca: tr.getAttribute('data-marca'), item: tr.getAttribute('data-item'), anular: true }] })
+      .then(function (r) { E.planilla = r; E.sucio = false; pintarPlanilla(); aviso('Registro anulado', 'ok'); })
+      .catch(function (err) {
+        if (err.codigo === 'OPERADOR') return identificar(function () { anularRegistro(b); });
+        mensajeModal('No se pudo anular', err.message, 'texto-error');
+      });
+  }, true);
+}
+
+/** Firma posterior (ej. Jefe de planta): firma quien está identificado con su PIN. */
+function firmar(b) {
+  var td = b.closest('td');
+  var input = td.querySelector('.ctl');
+  input.value = E.planilla.operador;
+  b.outerHTML = '<span class="firma">✍ ' + esc(E.planilla.operador) + '</span>';
+  alCambiarControl({ target: input });
 }
 
 function cabeceraPapel(pl) {
@@ -445,19 +525,31 @@ function cabeceraPapel(pl) {
 
 function filaHtml(item, fila, campos) {
   var d = E.planilla;
+  var anulada = fila && fila.estado === 'Anulado';
   var editable = d.puedeCargar && (fila ? fila.puedeEditar : item.activo);
+  var firmable = !!(fila && fila.puedeFirmar);
   var estado = fila
-    ? '<span class="ok-guardado">✓ ' + esc(fila.creadoPor) + '</span><br><small>' + esc(fila.creadoEl.slice(-5)) +
-      (fila.modificadoPor ? ' · corregido por ' + esc(fila.modificadoPor) : '') + '</small>'
+    ? (anulada ? '<span class="anulado">ANULADO</span><br><small>por ' + esc(fila.modificadoPor) + '</small>'
+      : '<span class="ok-guardado">✓ ' + esc(fila.creadoPor) + '</span><br><small>' + esc(fila.creadoEl.slice(-5)) +
+        (fila.modificadoPor ? ' · corregido por ' + esc(fila.modificadoPor) : '') + '</small>' +
+        (fila.puedeAnular ? '<br><button class="boton chico-b peligro" data-accion="anular">Anular</button>' : ''))
     : '';
   return '<tr data-item="' + esc(item.nombre) + '" data-id="' + esc(fila ? fila.id : '') + '" data-marca="' + esc(fila ? fila.marca : '') + '"' +
-    ' class="' + (fila ? 'guardada' : '') + (editable ? '' : ' bloqueada') + '">' +
-    '<th class="col-item">' + esc(item.nombre) + (item.activo ? '' : ' <small>(de baja)</small>') + '</th>' +
+    ' class="' + (fila ? 'guardada' : '') + (editable ? '' : ' bloqueada') + (anulada ? ' anulada' : '') + '">' +
+    '<th class="col-item">' + esc(item.corto || item.nombre) + (item.activo ? '' : ' <small>(de baja)</small>') + '</th>' +
     campos.map(function (c) {
       var valor = fila ? fila.valores[c.id] : valorInicial(c);
+      if (c.firmaPosterior) return '<td>' + controlFirma(c, valor, !anulada && (editable || firmable)) + '</td>';
       return '<td>' + control(c, valor, !editable, !fila && valor !== '') + '</td>';
     }).join('') +
     '<td class="col-estado">' + estado + '</td></tr>';
+}
+
+/** Campo de firma: muestra quién firmó, o un botón para firmar con el nombre de quien puso su PIN. */
+function controlFirma(c, valor, puede) {
+  var oculto = '<input type="hidden" class="ctl" data-campo="' + esc(c.id) + '" value="' + esc(valor) + '">';
+  if (valor) return oculto + '<span class="firma">✍ ' + esc(valor) + '</span>';
+  return oculto + (puede ? '<button type="button" class="boton chico-b" data-accion="firmar">✍ Firmar</button>' : '<span class="chico">Sin firmar</span>');
 }
 
 function valorInicial(c) {
@@ -474,14 +566,12 @@ function control(c, valor, deshabilitado, esInicial) {
       return '<input' + base + ' inputmode="decimal" autocomplete="off" value="' + esc(mostrarNumero(valor)) + '"' +
         ' aria-label="' + esc(c.etiqueta) + '">';
     case 'lista':
+      if (c.fijas && c.opciones.length && c.opciones.length <= 4 && c.opciones.join('').length <= 48) return segmentadoHtml(c, valor, dis, esInicial);
       return '<select' + base + ' aria-label="' + esc(c.etiqueta) + '"><option value="">—</option>' + c.opciones.map(function (o) {
         return '<option' + (String(o) === String(valor) ? ' selected' : '') + '>' + esc(o) + '</option>';
       }).join('') + '</select>';
     case 'si_no': case 'cumple': case 'neg_pos':
-      return '<div class="segmentado ctl" data-campo="' + esc(c.id) + '" data-valor="' + esc(valor) + '"' + (esInicial ? ' data-inicial="1"' : '') + '>' +
-        c.opciones.map(function (o) {
-          return '<button type="button" data-opcion="' + esc(o) + '"' + dis + '>' + esc(o) + '</button>';
-        }).join('') + '</div>';
+      return segmentadoHtml(c, valor, dis, esInicial);
     case 'fecha':
       return '<input type="date"' + base + ' value="' + esc(valor) + '">';
     case 'hora':
@@ -493,12 +583,19 @@ function control(c, valor, deshabilitado, esInicial) {
   }
 }
 
+function segmentadoHtml(c, valor, dis, esInicial) {
+  return '<div class="segmentado ctl" data-campo="' + esc(c.id) + '" data-valor="' + esc(valor) + '"' + (esInicial ? ' data-inicial="1"' : '') + '>' +
+    c.opciones.map(function (o) {
+      return '<button type="button" data-opcion="' + esc(o) + '"' + dis + '>' + esc(o) + '</button>';
+    }).join('') + '</div>';
+}
+
 function campoEncabezado(c) {
   var enc = E.planilla.encabezado;
   var editable = E.planilla.puedeCargar && (!enc || enc.puedeEditar);
-  var valor = enc ? enc.valores[c.id] : '';
-  return '<div class="campo-encabezado" data-enc="1"><label>' + esc(c.etiqueta) + '</label>' +
-    control(c, valor, !editable, false) +
+  var valor = enc ? enc.valores[c.id] : valorInicial(c);
+  return '<div class="campo-encabezado" data-enc="1"><label>' + esc(c.etiqueta) + (c.obligatorio ? '' : ' <span class="opcional">(opcional)</span>') + '</label>' +
+    control(c, valor, !editable, !enc && valor !== '') +
     (enc ? '<div class="chico">Escrito por ' + esc(enc.modificadoPor || enc.creadoPor) + '</div>' : '') + '</div>';
 }
 
@@ -558,7 +655,7 @@ function alCambiarControl(ev) {
   el.removeAttribute('data-inicial');
   validarControl(el);
   var tr = el.closest('tr[data-item]');
-  if (tr) tr.classList.add('modificada');
+  if (tr) { tr.classList.add('modificada'); aplicarCondiciones(tr); }
   var enc = el.closest('[data-enc]');
   if (enc) enc.classList.add('modificada');
   E.sucio = true;
@@ -637,6 +734,7 @@ function guardar() {
     camposFila.forEach(function (c) {
       var el = tr.querySelector('[data-campo="' + c.id + '"]');
       valores[c.id] = leerValor(el);
+      if (!campoAplica(c, tr)) { valores[c.id] = ''; return; }
       if (c.obligatorio && !valores[c.id]) faltan.push(c.etiqueta);
       if (el && el.classList.contains('invalido')) errores.push(item + ': "' + c.etiqueta + '" está mal escrito');
     });
@@ -646,11 +744,16 @@ function guardar() {
   });
   var encabezado = null;
   var bloqueEnc = $app.querySelectorAll('[data-enc].modificada');
-  if (bloqueEnc.length) {
+  // Primera carga del día: los datos del día obligatorios (ej. Temperatura en R-011) se piden junto con las filas.
+  var encPendiente = d.puedeCargar && !d.encabezado && filas.length && camposEnc.some(function (c) { return c.obligatorio; });
+  if (bloqueEnc.length || encPendiente) {
     encabezado = { marca: d.encabezado ? d.encabezado.marca : '', valores: {} };
+    var faltanEnc = [];
     camposEnc.forEach(function (c) {
       encabezado.valores[c.id] = leerValor($app.querySelector('[data-enc] [data-campo="' + c.id + '"]'));
+      if (c.obligatorio && !encabezado.valores[c.id]) faltanEnc.push(c.etiqueta);
     });
+    if (faltanEnc.length) errores.push('Datos del día: falta ' + faltanEnc.join(', '));
   }
   if (!filas.length && !encabezado) { aviso('No hay cambios para guardar.'); return; }
   if (errores.length) { mensajeModal('Falta completar', '• ' + errores.join('\n• '), 'texto-error'); return; }
@@ -686,10 +789,18 @@ function abrirAdmin(pestana) {
 function pintarAdmin(pestana) {
   pintarEncabezado();
   var a = E.admin;
-  var tabs = '<div class="pestanas"><button class="' + (pestana === 'personas' ? 'activa' : '') + '" data-accion="admin-tab" data-tab="personas">👥 Personas</button>' +
-    '<button class="' + (pestana === 'tablets' ? 'activa' : '') + '" data-accion="admin-tab" data-tab="tablets">📱 Tablets</button></div>';
+  var tabs = '<div class="pestanas">' + [['personas', '👥 Personas'], ['tablets', '📱 Tablets'], ['planillas', '📋 Planillas'], ['listas', '📝 Listas']]
+    .map(function (t) { return '<button class="' + (pestana === t[0] ? 'activa' : '') + '" data-accion="admin-tab" data-tab="' + t[0] + '">' + t[1] + '</button>'; }).join('') + '</div>';
   var cuerpo;
-  if (pestana === 'personas') {
+  if (pestana === 'planillas' || pestana === 'listas') {
+    if (!E.config) {
+      $app.innerHTML = '<section class="admin"><h2>Administración</h2>' + tabs + '<div class="cargando"><div class="ruedita"></div>Cargando…</div></section>';
+      E.adminTab = pestana;
+      api('adminConfig').then(function (c) { E.config = c; pintarAdmin(pestana); }).catch(manejarError);
+      return;
+    }
+    cuerpo = pestana === 'planillas' ? (E.editCampos ? htmlCampos(E.editCampos) : htmlPlanillas()) : htmlListas();
+  } else if (pestana === 'personas') {
     cuerpo = '<p>Cada persona se identifica en las tablets con su nombre y su PIN. Los administradores además entran con su email de Google desde su PC o celular.</p>' +
       '<button class="boton principal" data-accion="persona-nueva">+ Nueva persona</button>' +
       '<div class="tabla-envoltorio"><table class="tabla-admin"><thead><tr><th>Nombre</th><th>Rol</th><th>Email</th><th>PIN</th><th>Estado</th><th></th></tr></thead><tbody>' +
@@ -787,6 +898,237 @@ function formularioTablet(t) {
     });
 }
 
+/* ---------- Editor: planillas ---------- */
+
+var SI = function (v) { return /^s[ií]$/i.test(String(v || '').trim()) || /^activ/i.test(String(v || '')); };
+
+function htmlPlanillas() {
+  var c = E.config;
+  return '<p>Planillas que ven las tablets, según su sector. Una planilla dada de baja deja de aparecer, pero sus registros se conservan.</p>' +
+    '<button class="boton principal" data-accion="planilla-nueva">+ Nueva planilla</button>' +
+    '<div class="tabla-envoltorio"><table class="tabla-admin"><thead><tr><th>Orden</th><th>Código</th><th>Nombre</th><th>Sector</th><th>Forma</th><th>Estado</th><th></th></tr></thead><tbody>' +
+    c.planillas.slice().sort(porOrden).map(function (p, i, todas) {
+      var activa = SI(p['Estado']);
+      return '<tr class="' + (activa ? '' : 'inactivo') + '"><td class="acciones">' + flechas('planilla-mover', p['ID'], i, todas.length) + '</td>' +
+        '<td>' + esc(p['Código']) + '</td><td>' + esc(p['Nombre']) + '</td><td>' + esc(p['Sector']) + '</td>' +
+        '<td>' + esc(nombreForma(p['Forma'])) + '</td><td>' + (activa ? 'Activa' : 'De baja') + '</td><td class="acciones">' +
+        '<button class="boton chico-b" data-accion="planilla-campos" data-id="' + esc(p['ID']) + '">Campos</button>' +
+        '<button class="boton chico-b" data-accion="planilla-editar" data-id="' + esc(p['ID']) + '">Datos</button>' +
+        '<button class="boton chico-b ' + (activa ? 'peligro' : '') + '" data-accion="planilla-activar" data-id="' + esc(p['ID']) + '">' + (activa ? 'Dar de baja' : 'Reactivar') + '</button>' +
+        '</td></tr>';
+    }).join('') + '</tbody></table></div>';
+}
+
+function porOrden(a, b) { return (Number(a['Orden']) || 999) - (Number(b['Orden']) || 999); }
+function nombreForma(f) { var x = E.config.formas.filter(function (o) { return o.id === f; })[0]; return x ? x.nombre : f; }
+function flechas(accion, id, i, total) {
+  return '<button class="boton chico-b" data-accion="' + accion + '" data-id="' + esc(id) + '" data-dir="-1"' + (i === 0 ? ' disabled' : '') + ' aria-label="Subir">▲</button>' +
+    '<button class="boton chico-b" data-accion="' + accion + '" data-id="' + esc(id) + '" data-dir="1"' + (i === total - 1 ? ' disabled' : '') + ' aria-label="Bajar">▼</button>';
+}
+function buscarPlanillaCfg(id) { return E.config.planillas.filter(function (p) { return p['ID'] === id; })[0]; }
+
+function formularioPlanilla(p) {
+  var nuevo = !p;
+  p = p || { 'Forma': 'filas', 'Revisión': '01' };
+  var c = E.config;
+  modal('<h2>' + (nuevo ? 'Nueva planilla' : 'Datos de la planilla') + '</h2><form class="formulario">' +
+    '<label>Código <span class="chico">(ej. R-PA-PR-013)</span><input name="codigo" required value="' + esc(p['Código']) + '"></label>' +
+    '<label>Nombre <span class="chico">(como figura en el papel)</span><input name="nombre" required value="' + esc(p['Nombre']) + '"></label>' +
+    '<label>Sector <span class="chico">(las tablets de ese sector la ven; podés escribir uno nuevo)</span><input name="sector" list="lista-sectores" required value="' + esc(p['Sector']) + '">' +
+    '<datalist id="lista-sectores">' + c.sectores.map(function (s) { return '<option value="' + esc(s) + '">'; }).join('') + '</datalist></label>' +
+    '<label>Forma' + (nuevo ? '' : ' <span class="chico">(no se puede cambiar después de creada)</span>') + '<select name="forma"' + (nuevo ? '' : ' disabled') + '>' +
+    c.formas.map(function (f) { return '<option value="' + esc(f.id) + '"' + (f.id === p['Forma'] ? ' selected' : '') + '>' + esc(f.nombre) + '</option>'; }).join('') + '</select></label>' +
+    '<div class="si-por-item"><label>Lista que da una fila por ítem<select name="listaBase">' + c.listas.map(function (l) {
+      return '<option' + (l.nombre === p['Lista base'] ? ' selected' : '') + '>' + esc(l.nombre) + '</option>'; }).join('') + '</select></label>' +
+    '<label>Título de la primera columna <span class="chico">(ej. Tambo)</span><input name="etiquetaItem" value="' + esc(p['Etiqueta ítem']) + '"></label></div>' +
+    '<div class="dos-columnas"><label>Revisión<input name="revision" value="' + esc(p['Revisión']) + '"></label>' +
+    '<label>FR<input name="fr" value="' + esc(p['FR']) + '"></label><label>FV<input name="fv" value="' + esc(p['FV']) + '"></label></div>' +
+    '<label>Redactó / Elaboró<input name="elaboro" value="' + esc(p['Elaboró']) + '"></label>' +
+    '<label>Revisó<input name="reviso" value="' + esc(p['Revisó']) + '"></label>' +
+    '<label>Aprobó<input name="aprobo" value="' + esc(p['Aprobó']) + '"></label>' +
+    '<p class="msj-error form-error"></p>' +
+    '<div class="fila-botones"><button type="button" class="boton secundario" data-m="cancelar">Cancelar</button>' +
+    '<button type="submit" class="boton principal">Guardar</button></div></form>',
+    function (m) {
+      var f = m.querySelector('form');
+      var ver = function () { m.querySelector('.si-por-item').hidden = f.forma.value !== 'por_item'; };
+      f.forma.onchange = ver; ver();
+      m.querySelector('[data-m="cancelar"]').onclick = cerrarModal;
+      f.onsubmit = function (ev) {
+        ev.preventDefault();
+        enviarConfig('adminGuardarPlanilla', {
+          id: nuevo ? '' : p['ID'], codigo: f.codigo.value, nombre: f.nombre.value, sector: f.sector.value, forma: f.forma.value,
+          listaBase: f.listaBase.value, etiquetaItem: f.etiquetaItem.value, revision: f.revision.value, fr: f.fr.value, fv: f.fv.value,
+          elaboro: f.elaboro.value, reviso: f.reviso.value, aprobo: f.aprobo.value
+        }, m, nuevo ? 'Planilla creada ✓. Ahora agregale los campos.' : null);
+      };
+    });
+}
+
+/* ---------- Editor: campos de una planilla ---------- */
+
+function camposCfg(planillaId) {
+  return E.config.campos.filter(function (c) { return c['ID planilla'] === planillaId; }).sort(porOrden);
+}
+
+function htmlCampos(planillaId) {
+  var p = buscarPlanillaCfg(planillaId);
+  var campos = camposCfg(planillaId);
+  var tipos = {}; E.config.tipos.forEach(function (t) { tipos[t.id] = t.nombre; });
+  return '<div class="fila-botones izquierda"><button class="boton secundario" data-accion="campos-volver">← Todas las planillas</button></div>' +
+    '<h3>' + esc(p['Código']) + ' – ' + esc(p['Nombre']) + '</h3>' +
+    '<p>Los campos aparecen en este orden en la tablet. Un campo dado de baja deja de pedirse, pero lo ya cargado se conserva. ' +
+    'Si cambiás el nombre de un campo, se cambia también el título de la columna en el Sheet.</p>' +
+    '<button class="boton principal" data-accion="campo-nuevo">+ Nuevo campo</button>' +
+    '<div class="tabla-envoltorio"><table class="tabla-admin"><thead><tr><th>Orden</th><th>Campo</th><th>Tipo</th><th>Obligatorio</th><th>Detalles</th><th>Estado</th><th></th></tr></thead><tbody>' +
+    campos.map(function (c, i) {
+      var activo = SI(c['Activo']);
+      var det = [];
+      if (c['Nivel'] === 'Encabezado') det.push('Dato del día');
+      if (c['Lista o valores']) det.push('Opciones: ' + c['Lista o valores']);
+      if (c['Mínimo'] || c['Máximo']) det.push('Rango: ' + (c['Mínimo'] || '…') + ' a ' + (c['Máximo'] || '…'));
+      if (c['Decimales'] === '0') det.push('Entero');
+      if (SI(c['Suma total'])) det.push('Suma total');
+      if (c['Alerta si']) det.push('Alerta si: ' + c['Alerta si']);
+      if (c['Valor inicial'] === 'operador') det.push('Preselecciona a quien carga');
+      if (c['Mostrar si']) det.push('Solo si ' + c['Mostrar si']);
+      if (SI(c['Firma posterior'])) det.push('Firma posterior');
+      return '<tr class="' + (activo ? '' : 'inactivo') + '"><td class="acciones">' + flechas('campo-mover', c['ID campo'], i, campos.length) + '</td>' +
+        '<td><b>' + esc(c['Etiqueta']) + '</b><br><small>ID: ' + esc(c['ID campo']) + '</small></td>' +
+        '<td>' + esc(tipos[c['Tipo']] || c['Tipo']) + '</td><td>' + esc(c['Obligatorio'] || 'NO') + '</td>' +
+        '<td><small>' + esc(det.join(' · ')) + '</small></td><td>' + (activo ? 'Activo' : 'De baja') + '</td><td class="acciones">' +
+        '<button class="boton chico-b" data-accion="campo-editar" data-id="' + esc(c['ID campo']) + '">Editar</button>' +
+        '<button class="boton chico-b ' + (activo ? 'peligro' : '') + '" data-accion="campo-activar" data-id="' + esc(c['ID campo']) + '">' + (activo ? 'Dar de baja' : 'Reactivar') + '</button>' +
+        '</td></tr>';
+    }).join('') + '</tbody></table></div>';
+}
+
+function formularioCampo(c) {
+  var nuevo = !c;
+  var planillaId = E.editCampos;
+  c = c || { 'Tipo': 'texto', 'Obligatorio': 'SÍ', 'Nivel': 'Fila' };
+  var otros = camposCfg(planillaId).filter(function (x) { return x['ID campo'] !== c['ID campo']; });
+  var ob = String(c['Obligatorio'] || 'NO');
+  var grupo = /^uno de/i.test(ob) ? ob.replace(/^uno de\s*:?\s*/i, '') : '';
+  var cond = /^\s*([^=]+?)\s*=\s*(.+?)\s*$/.exec(c['Mostrar si'] || '') || [];
+  modal('<h2>' + (nuevo ? 'Nuevo campo' : 'Editar campo') + '</h2><form class="formulario">' +
+    '<label>Nombre <span class="chico">(como figura en la planilla de papel)</span><input name="etiqueta" required value="' + esc(c['Etiqueta']) + '"></label>' +
+    '<label>Tipo<select name="tipo">' + E.config.tipos.map(function (t) {
+      return '<option value="' + t.id + '"' + (t.id === c['Tipo'] ? ' selected' : '') + '>' + esc(t.nombre) + '</option>'; }).join('') + '</select></label>' +
+    '<div data-si="lista"><label>Opciones <span class="chico">(elegí una lista, o escribí opciones fijas separadas por coma: "Bueno, Malo")</span>' +
+    '<input name="lista" list="lista-listas" value="' + esc(c['Lista o valores']) + '"><datalist id="lista-listas">' +
+    E.config.listas.map(function (l) { return '<option value="' + esc(l.nombre) + '">'; }).join('') + '</datalist></label>' +
+    '<label class="check"><input type="checkbox" name="valorInicial"' + (c['Valor inicial'] === 'operador' ? ' checked' : '') + '> Preseleccionar a la persona que está cargando (para listas de personas)</label>' +
+    '<label class="check"><input type="checkbox" name="firmaPosterior"' + (SI(c['Firma posterior']) ? ' checked' : '') + '> Es una firma que se puede completar después (ej. Jefe de planta): firma quien pone su PIN</label></div>' +
+    '<label>Obligatorio<select name="obligatorio"><option value="SÍ">Sí</option><option value="NO">No (opcional)</option><option value="UNO">Al menos uno de un grupo</option></select></label>' +
+    '<label data-si-ob="UNO">Nombre del grupo <span class="chico">(poné el mismo nombre en los campos que se alternan, ej. "análisis" en pH y Acidez)</span><input name="grupo" value="' + esc(grupo) + '"></label>' +
+    '<div data-si="numero"><div class="dos-columnas"><label>Mínimo<input name="min" inputmode="decimal" value="' + esc(c['Mínimo']) + '"></label>' +
+    '<label>Máximo<input name="max" inputmode="decimal" value="' + esc(c['Máximo']) + '"></label>' +
+    '<label>Decimales <span class="chico">(0 = entero)</span><input name="decimales" inputmode="numeric" value="' + esc(c['Decimales']) + '"></label></div>' +
+    '<label class="check"><input type="checkbox" name="suma"' + (SI(c['Suma total']) ? ' checked' : '') + '> Mostrar el total abajo</label></div>' +
+    '<label>Alerta si el valor es <span class="chico">(ej. Positivo; manda email a los administradores)</span><input name="alertaSi" value="' + esc(c['Alerta si']) + '"></label>' +
+    '<label>Mostrar solo si <span class="chico">(opcional: el campo se completa solo cuando otro tiene cierto valor)</span><div class="dos-columnas">' +
+    '<select name="condCampo"><option value="">— siempre —</option>' + otros.map(function (o) {
+      return '<option value="' + esc(o['ID campo']) + '"' + (o['ID campo'] === cond[1] ? ' selected' : '') + '>' + esc(o['Etiqueta']) + '</option>'; }).join('') + '</select>' +
+    '<input name="condValor" placeholder="valor, ej. Sí" value="' + esc(cond[2] || '') + '"></div></label>' +
+    (nuevo ? '<label>Dónde va<select name="nivel"><option value="Fila">En cada fila</option><option value="Encabezado">Una vez por día (ej. Observaciones)</option></select></label>' : '') +
+    '<p class="msj-error form-error"></p>' +
+    '<div class="fila-botones"><button type="button" class="boton secundario" data-m="cancelar">Cancelar</button>' +
+    '<button type="submit" class="boton principal">Guardar</button></div></form>',
+    function (m) {
+      var f = m.querySelector('form');
+      f.obligatorio.value = grupo ? 'UNO' : (/^s[ií]$/i.test(ob) ? 'SÍ' : 'NO');
+      var ver = function () {
+        m.querySelector('[data-si="lista"]').hidden = f.tipo.value !== 'lista';
+        m.querySelector('[data-si="numero"]').hidden = f.tipo.value !== 'numero';
+        m.querySelector('[data-si-ob="UNO"]').hidden = f.obligatorio.value !== 'UNO';
+      };
+      f.tipo.onchange = ver; f.obligatorio.onchange = ver; ver();
+      m.querySelector('[data-m="cancelar"]').onclick = cerrarModal;
+      f.onsubmit = function (ev) {
+        ev.preventDefault();
+        var err = m.querySelector('.form-error');
+        if (f.obligatorio.value === 'UNO' && !f.grupo.value.trim()) { err.textContent = 'Escribí el nombre del grupo.'; return; }
+        if (f.condCampo.value && !f.condValor.value.trim()) { err.textContent = 'Escribí el valor que tiene que tener el otro campo.'; return; }
+        enviarConfig('adminGuardarCampo', {
+          planilla: planillaId, id: nuevo ? '' : c['ID campo'], etiqueta: f.etiqueta.value, tipo: f.tipo.value, lista: f.lista.value,
+          obligatorio: f.obligatorio.value === 'UNO' ? 'Uno de: ' + f.grupo.value.trim() : f.obligatorio.value,
+          min: f.min.value, max: f.max.value, decimales: f.decimales.value, suma: f.suma.checked, alertaSi: f.alertaSi.value,
+          valorInicial: f.valorInicial.checked ? 'operador' : '', firmaPosterior: f.firmaPosterior.checked,
+          mostrarSi: f.condCampo.value ? f.condCampo.value + ' = ' + f.condValor.value.trim() : '',
+          nivel: f.nivel ? f.nivel.value : ''
+        }, m);
+      };
+    });
+}
+
+/* ---------- Editor: listas ---------- */
+
+function htmlListas() {
+  var c = E.config;
+  if (!E.listaSel || !c.listas.some(function (l) { return l.nombre === E.listaSel; })) E.listaSel = c.listas.length ? c.listas[0].nombre : '';
+  var lista = c.listas.filter(function (l) { return l.nombre === E.listaSel; })[0];
+  var items = lista ? lista.items : [];
+  return '<p>Listas de opciones que usan las planillas (tambos, silos, tratamientos…). Un ítem dado de baja deja de aparecer en los registros nuevos; los viejos conservan su nombre.</p>' +
+    '<div class="barra-lista"><label>Lista <select id="lista-sel">' + c.listas.map(function (l) {
+      return '<option' + (l.nombre === E.listaSel ? ' selected' : '') + '>' + esc(l.nombre) + '</option>'; }).join('') + '</select></label>' +
+    '<button class="boton secundario" data-accion="lista-nueva">+ Nueva lista</button></div>' +
+    (E.listaSel === 'Responsables' ? '<p class="msj">Las personas que das de alta en "Personas" se suman solas a esta lista.</p>' : '') +
+    (lista ? '<button class="boton principal" data-accion="item-nuevo">+ Agregar a ' + esc(lista.nombre) + '</button>' : '') +
+    '<div class="tabla-envoltorio"><table class="tabla-admin"><thead><tr><th>Orden</th><th>Nombre</th><th>Estado</th><th></th></tr></thead><tbody>' +
+    (items.map(function (it, i) {
+      return '<tr class="' + (it.activo ? '' : 'inactivo') + '"><td class="acciones">' + flechas('item-mover', it.id, i, items.length) + '</td>' +
+        '<td>' + esc(it.nombre) + '</td><td>' + (it.activo ? 'Activo' : 'De baja') + '</td><td class="acciones">' +
+        '<button class="boton chico-b" data-accion="item-editar" data-id="' + esc(it.id) + '">Editar</button>' +
+        '<button class="boton chico-b ' + (it.activo ? 'peligro' : '') + '" data-accion="item-activar" data-id="' + esc(it.id) + '">' + (it.activo ? 'Dar de baja' : 'Reactivar') + '</button>' +
+        '</td></tr>';
+    }).join('') || '<tr><td colspan="4">La lista está vacía.</td></tr>') + '</tbody></table></div>';
+}
+
+function itemsDeLista() {
+  var l = E.config.listas.filter(function (x) { return x.nombre === E.listaSel; })[0];
+  return l ? l.items : [];
+}
+
+function formularioItem(it, listaNueva) {
+  var lista = listaNueva ? '' : E.listaSel;
+  modal('<h2>' + (listaNueva ? 'Nueva lista' : (it ? 'Editar' : 'Agregar a ' + esc(lista))) + '</h2><form class="formulario">' +
+    (listaNueva ? '<label>Nombre de la lista <span class="chico">(ej. Proveedores)</span><input name="lista" required></label>' : '') +
+    '<label>' + (listaNueva ? 'Primer ítem' : 'Nombre') + '<input name="nombre" required value="' + esc(it ? it.nombre : '') + '"></label>' +
+    '<p class="msj-error form-error"></p>' +
+    '<div class="fila-botones"><button type="button" class="boton secundario" data-m="cancelar">Cancelar</button>' +
+    '<button type="submit" class="boton principal">Guardar</button></div></form>',
+    function (m) {
+      var f = m.querySelector('form');
+      m.querySelector('[data-m="cancelar"]').onclick = cerrarModal;
+      f.onsubmit = function (ev) {
+        ev.preventDefault();
+        if (listaNueva) E.listaSel = f.lista.value.trim();
+        enviarConfig('adminGuardarItemLista', { lista: listaNueva ? f.lista.value : lista, id: it ? it.id : '', nombre: f.nombre.value }, m);
+      };
+    });
+}
+
+/** Mueve un elemento una posición y manda el orden nuevo. */
+function mover(lista, id, dir, accion, datos) {
+  var ids = lista.slice();
+  var i = ids.indexOf(id), j = i + dir;
+  if (i < 0 || j < 0 || j >= ids.length) return;
+  ids[i] = ids[j]; ids[j] = id;
+  enviarConfig(accion, Object.assign({ ids: ids }, datos || {}), null);
+}
+
+function enviarConfig(accion, datos, m, mensajeOk) {
+  var boton = m ? m.querySelector('[type="submit"]') : null;
+  if (boton) { boton.disabled = true; boton.textContent = 'Guardando…'; }
+  return api(accion, datos).then(function (c) {
+    E.config = c; E.info = null; cerrarModal(); pintarAdmin(E.adminTab); aviso(mensajeOk || 'Guardado ✓', 'ok');
+  }).catch(function (err) {
+    if (boton) { boton.disabled = false; boton.textContent = 'Guardar'; }
+    if (m) m.querySelector('.form-error').textContent = err.message; else manejarError(err);
+  });
+}
+
 function enviarAdmin(accion, datos, m, pestana, mensajeOk) {
   var boton = m ? m.querySelector('[type="submit"]') : null;
   if (boton) { boton.disabled = true; boton.textContent = 'Guardando…'; }
@@ -806,8 +1148,49 @@ var ACCIONES = {
   menu: abrirMenu,
   abrir: function (b) { abrirPlanilla(b.getAttribute('data-id'), E.info.hoy); },
   guardar: guardar,
-  admin: function () { abrirAdmin('personas'); },
-  'admin-tab': function (b) { pintarAdmin(b.getAttribute('data-tab')); },
+  'agregar-registro': agregarRegistro,
+  anular: anularRegistro,
+  firmar: firmar,
+  admin: function () { E.config = null; E.editCampos = null; abrirAdmin('personas'); },
+  'admin-tab': function (b) { E.editCampos = null; pintarAdmin(b.getAttribute('data-tab')); },
+  'planilla-nueva': function () { formularioPlanilla(null); },
+  'planilla-editar': function (b) { formularioPlanilla(buscarPlanillaCfg(b.getAttribute('data-id'))); },
+  'planilla-campos': function (b) { E.editCampos = b.getAttribute('data-id'); pintarAdmin('planillas'); },
+  'planilla-activar': function (b) {
+    var p = buscarPlanillaCfg(b.getAttribute('data-id'));
+    if (SI(p['Estado'])) {
+      confirmar('¿Dar de baja la planilla ' + p['Código'] + '? Deja de aparecer en las tablets. Sus registros se conservan.', 'Dar de baja',
+        function () { enviarConfig('adminActivarPlanilla', { id: p['ID'], activo: false }, null); }, true);
+    } else enviarConfig('adminActivarPlanilla', { id: p['ID'], activo: true }, null);
+  },
+  'planilla-mover': function (b) {
+    mover(E.config.planillas.slice().sort(porOrden).map(function (p) { return p['ID']; }), b.getAttribute('data-id'),
+      Number(b.getAttribute('data-dir')), 'adminOrdenarPlanillas');
+  },
+  'campos-volver': function () { E.editCampos = null; pintarAdmin('planillas'); },
+  'campo-nuevo': function () { formularioCampo(null); },
+  'campo-editar': function (b) {
+    formularioCampo(camposCfg(E.editCampos).filter(function (c) { return c['ID campo'] === b.getAttribute('data-id'); })[0]);
+  },
+  'campo-activar': function (b) {
+    var c = camposCfg(E.editCampos).filter(function (x) { return x['ID campo'] === b.getAttribute('data-id'); })[0];
+    enviarConfig('adminActivarCampo', { planilla: E.editCampos, id: c['ID campo'], activo: !SI(c['Activo']) }, null);
+  },
+  'campo-mover': function (b) {
+    mover(camposCfg(E.editCampos).map(function (c) { return c['ID campo']; }), b.getAttribute('data-id'),
+      Number(b.getAttribute('data-dir')), 'adminOrdenarCampos', { planilla: E.editCampos });
+  },
+  'lista-nueva': function () { formularioItem(null, true); },
+  'item-nuevo': function () { formularioItem(null, false); },
+  'item-editar': function (b) { formularioItem(itemsDeLista().filter(function (i) { return i.id === b.getAttribute('data-id'); })[0], false); },
+  'item-activar': function (b) {
+    var it = itemsDeLista().filter(function (i) { return i.id === b.getAttribute('data-id'); })[0];
+    enviarConfig('adminActivarItemLista', { lista: E.listaSel, id: it.id, activo: !it.activo }, null);
+  },
+  'item-mover': function (b) {
+    mover(itemsDeLista().map(function (i) { return i.id; }), b.getAttribute('data-id'), Number(b.getAttribute('data-dir')),
+      'adminOrdenarLista', { lista: E.listaSel });
+  },
   'persona-nueva': function () { formularioPersona(null); },
   'persona-editar': function (b) { formularioPersona(buscarPersona(b)); },
   'persona-pin': function (b) { formularioPin(buscarPersona(b)); },
@@ -831,6 +1214,10 @@ var ACCIONES = {
 
 function buscarPersona(b) { return E.admin.usuarios.filter(function (u) { return u.id === b.getAttribute('data-id'); })[0]; }
 function buscarTablet(b) { return E.admin.dispositivos.filter(function (t) { return t.email === b.getAttribute('data-email'); })[0]; }
+
+document.addEventListener('change', function (ev) {
+  if (ev.target.id === 'lista-sel') { E.listaSel = ev.target.value; pintarAdmin('listas'); }
+});
 
 document.addEventListener('click', function (ev) {
   var b = ev.target.closest('[data-accion]');

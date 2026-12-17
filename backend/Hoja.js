@@ -14,7 +14,8 @@ var CABECERAS = {
   Config_Planillas: ['ID', 'Código', 'Nombre', 'Sector', 'Forma', 'Lista base', 'Etiqueta ítem',
     'Hoja de registros', 'Revisión', 'FR', 'FV', 'Elaboró', 'Revisó', 'Aprobó', 'Estado', 'Orden'],
   Config_Campos: ['ID planilla', 'ID campo', 'Etiqueta', 'Tipo', 'Lista o valores', 'Obligatorio',
-    'Suma total', 'Mínimo', 'Máximo', 'Decimales', 'Alerta si', 'Valor inicial', 'Nivel', 'Orden', 'Activo'],
+    'Suma total', 'Mínimo', 'Máximo', 'Decimales', 'Alerta si', 'Valor inicial', 'Nivel', 'Orden', 'Activo',
+    'Mostrar si', 'Firma posterior'],
   Listas: ['Lista', 'ID', 'Nombre', 'Activo', 'Orden'],
   Usuarios: ['ID', 'Nombre', 'Rol', 'Email', 'Activo', 'PIN (protegido)', 'Creado el', 'Modificado el'],
   Dispositivos: ['Email', 'Sector', 'Descripción', 'Activo', 'Creado el'],
@@ -82,6 +83,15 @@ function grupoObligatorio_(v) {
   return m ? m[1].toLowerCase() : '';
 }
 
+/**
+ * "Mostrar si" de un campo: "<ID de otro campo> = <valor>" (ej. "liofilizado = Sí").
+ * El campo solo se completa (y solo es obligatorio) cuando el otro campo tiene ese valor.
+ */
+function condicion_(v) {
+  var m = /^\s*([^=]+?)\s*=\s*(.+?)\s*$/.exec(texto_(v));
+  return m ? { campo: m[1], valor: m[2] } : null;
+}
+
 function numeroONull_(v) {
   if (v === '' || v === null || v === undefined) return null;
   var n = Number(String(v).replace(',', '.'));
@@ -141,7 +151,8 @@ function config_() {
       min: numeroONull_(c['Mínimo']), max: numeroONull_(c['Máximo']), decimales: numeroONull_(c['Decimales']),
       alertaSi: texto_(c['Alerta si']), valorInicial: texto_(c['Valor inicial']),
       nivel: texto_(c['Nivel']).toLowerCase() === 'encabezado' ? 'encabezado' : 'fila',
-      orden: Number(c['Orden']) || 999, activo: esSi_(c['Activo'])
+      orden: Number(c['Orden']) || 999, activo: esSi_(c['Activo']),
+      mostrarSi: condicion_(c['Mostrar si']), firmaPosterior: esSi_(c['Firma posterior'])
     };
   }).filter(function (c) { return c.planilla && c.id; });
   campos.sort(function (a, b) { return a.orden - b.orden; });
@@ -258,8 +269,11 @@ function contarFecha_(nombreHoja, clave) {
   if (!sh || sh.getLastRow() < 2) return 0;
   var mc = mapaColumnas_(sh);
   if (!('Fecha' in mc.mapa)) return 0;
-  var fechas = sh.getRange(2, mc.mapa['Fecha'] + 1, sh.getLastRow() - 1, 1).getValues();
-  return fechas.filter(function (f) { return fechaClave_(f[0]) === clave; }).length;
+  var filas = sh.getRange(2, 1, sh.getLastRow() - 1, mc.ancho).getValues();
+  var iEstado = 'Estado' in mc.mapa ? mc.mapa['Estado'] : -1;
+  return filas.filter(function (f) {
+    return fechaClave_(f[mc.mapa['Fecha']]) === clave && (iEstado < 0 || texto_(f[iEstado]) !== 'Anulado');
+  }).length;
 }
 
 function generarId_() {

@@ -191,3 +191,24 @@ tfoot th { background: var(--gris-claro) !important; }
 .aviso.ok { background: var(--verde); }
 .aviso.error { background: var(--rojo); }
 .aviso[hidden] { display: none; }
+
+/* ---------- Fase 2: registros libres, campos condicionales, firmas y editor ---------- */
+.tarjeta-planilla.sin-registros .estado { color: var(--gris); }
+.agregar-registro { margin: 12px 0 4px; min-width: 220px; }
+td.no-aplica { background: var(--gris-claro); }
+td.no-aplica .ctl, td.no-aplica .segmentado { opacity: 0.35; }
+tr.anulada > th, tr.anulada > td:not(.col-estado) { color: var(--gris); text-decoration: line-through; opacity: 0.6; }
+.anulado { color: var(--rojo); font-weight: 800; }
+.firma { font-weight: 700; color: var(--celeste-oscuro); white-space: nowrap; }
+.formulario label.check { display: flex; align-items: center; gap: 10px; font-weight: 400; }
+.formulario label.check input { width: 28px; min-height: 28px; height: 28px; margin: 0; flex: none; }
+.dos-columnas { display: flex; gap: 12px; flex-wrap: wrap; }
+.dos-columnas > * { flex: 1 1 140px; }
+.barra-lista { display: flex; gap: 12px; align-items: flex-end; flex-wrap: wrap; margin-bottom: 12px; }
+.barra-lista label { font-weight: 700; }
+.barra-lista select { display: block; min-height: 52px; min-width: 240px; margin-top: 4px; padding: 8px 12px; border: 2px solid var(--borde); border-radius: 8px; }
+.fila-botones.izquierda { justify-content: flex-start; }
+.admin h3 { margin: 8px 0; }
+.tabla-planilla [data-accion="firmar"] { white-space: nowrap; min-width: 110px; }
+.pestanas { flex-wrap: wrap; }
+@media (max-width: 520px) { .pestanas button { padding: 8px 10px; flex: 1 1 40%; border-radius: var(--radio); border-bottom: 2px solid var(--borde); } }

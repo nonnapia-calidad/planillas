@@ -10,3 +10,6 @@ backend/DatosIniciales.js
 *.log
 Thumbs.db
 desktop.ini
+
+# Identificador del proyecto de Apps Script (solo en esta PC)
+.clasp.json

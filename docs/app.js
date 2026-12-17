@@ -803,9 +803,10 @@ function pintarAdmin(pestana) {
   } else if (pestana === 'personas') {
     cuerpo = '<p>Cada persona se identifica en las tablets con su nombre y su PIN. Los administradores además entran con su email de Google desde su PC o celular.</p>' +
       '<button class="boton principal" data-accion="persona-nueva">+ Nueva persona</button>' +
-      '<div class="tabla-envoltorio"><table class="tabla-admin"><thead><tr><th>Nombre</th><th>Rol</th><th>Email</th><th>PIN</th><th>Estado</th><th></th></tr></thead><tbody>' +
+      '<div class="tabla-envoltorio"><table class="tabla-admin"><thead><tr><th>Nombre</th><th>Rol</th><th>Sectores</th><th>Email</th><th>PIN</th><th>Estado</th><th></th></tr></thead><tbody>' +
       a.usuarios.map(function (u) {
-        return '<tr class="' + (u.activo ? '' : 'inactivo') + '"><td>' + esc(u.nombre) + '</td><td>' + esc(u.rol) + '</td><td>' + esc(u.email) + '</td>' +
+        return '<tr class="' + (u.activo ? '' : 'inactivo') + '"><td>' + esc(u.nombre) + '</td><td>' + esc(u.rol) + '</td>' +
+          '<td>' + esc((u.sectores || ['Todos']).join(', ')) + '</td><td>' + esc(u.email) + '</td>' +
           '<td>' + (u.tienePin ? '✓' : '—') + '</td><td>' + (u.activo ? 'Activo' : 'De baja') + '</td><td class="acciones">' +
           '<button class="boton chico-b" data-accion="persona-editar" data-id="' + esc(u.id) + '">Editar</button>' +
           '<button class="boton chico-b" data-accion="persona-pin" data-id="' + esc(u.id) + '">Cambiar PIN</button>' +
@@ -831,9 +832,17 @@ function pintarAdmin(pestana) {
 
 function formularioPersona(u) {
   var nuevo = !u;
-  u = u || { nombre: '', rol: 'Operario', email: '' };
+  u = u || { nombre: '', rol: 'Operario', email: '', sectores: [] };
+  var elegidos = (u.sectores || []).map(function (s) { return s.toLowerCase(); });
+  var todos = elegidos.indexOf('todos') >= 0;
+  var sectores = E.admin.sectores.filter(function (s) { return s !== 'Todos'; });
   modal('<h2>' + (nuevo ? 'Nueva persona' : 'Editar persona') + '</h2><form class="formulario">' +
     '<label>Nombre y apellido<input name="nombre" required value="' + esc(u.nombre) + '" autocomplete="off"></label>' +
+    '<fieldset class="sectores"><legend>Sectores donde trabaja <span class="chico">(en las tablets de esos sectores aparece para cargar y como responsable)</span></legend>' +
+    '<label class="check"><input type="checkbox" name="sectorTodos"' + (todos ? ' checked' : '') + '> <b>Todos</b> (ej. jefe de planta)</label>' +
+    '<div class="opciones-sector">' + sectores.map(function (s) {
+      return '<label class="check"><input type="checkbox" name="sector" value="' + esc(s) + '"' + (!todos && elegidos.indexOf(s.toLowerCase()) >= 0 ? ' checked' : '') + '> ' + esc(s) + '</label>';
+    }).join('') + '</div></fieldset>' +
     '<label>Rol<select name="rol"><option' + (u.rol === 'Operario' ? ' selected' : '') + '>Operario</option>' +
     '<option' + (u.rol === 'Administrador' ? ' selected' : '') + '>Administrador</option></select></label>' +
     '<label>Email de Google <span class="chico">(obligatorio para administradores: con ese email entra a administrar y recibe las alertas)</span>' +
@@ -846,10 +855,15 @@ function formularioPersona(u) {
     '<button type="submit" class="boton principal">Guardar</button></div></form>',
     function (m) {
       var f = m.querySelector('form');
+      var cajas = m.querySelectorAll('[name="sector"]');
+      var verTodos = function () { Array.prototype.forEach.call(cajas, function (c) { c.disabled = f.sectorTodos.checked; if (f.sectorTodos.checked) c.checked = false; }); };
+      f.sectorTodos.onchange = verTodos; verTodos();
       m.querySelector('[data-m="cancelar"]').onclick = cerrarModal;
       f.onsubmit = function (ev) {
         ev.preventDefault();
-        var datos = { id: nuevo ? '' : u.id, nombre: f.nombre.value, rol: f.rol.value, email: f.email.value };
+        var sect = f.sectorTodos.checked ? ['Todos'] : Array.prototype.filter.call(cajas, function (c) { return c.checked; }).map(function (c) { return c.value; });
+        if (!sect.length) { m.querySelector('.form-error').textContent = 'Elegí al menos un sector, o "Todos".'; return; }
+        var datos = { id: nuevo ? '' : u.id, nombre: f.nombre.value, rol: f.rol.value, email: f.email.value, sectores: sect };
         if (nuevo) {
           if (f.pin.value !== f.pin2.value) { m.querySelector('.form-error').textContent = 'Los dos PIN no coinciden.'; return; }
           datos.pin = f.pin.value;

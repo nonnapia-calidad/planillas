@@ -19,7 +19,8 @@ function accEstado_(p, ses) {
   });
   var personas = [];
   if (ses.tipo === 'tablet') {
-    personas = usuarios_().filter(function (u) { return u.activo && u.tienePin; })
+    // Solo las personas del sector de la tablet (o con sector "Todos").
+    personas = usuarios_().filter(function (u) { return u.activo && u.tienePin && enSector_(u.sectores, ses.sector); })
       .map(function (u) { return { id: u.id, nombre: u.nombre }; })
       .sort(function (a, b) { return a.nombre.localeCompare(b.nombre, 'es'); });
   }
@@ -514,10 +515,25 @@ function itemsActivos_(cfg, pl) {
 
 function opcionesActivas_(cfg, c) {
   if (c.tipo !== 'lista') return TIPOS_OPCIONES[c.tipo] || [];
-  if (cfg.listas[c.lista]) return cfg.listas[c.lista].filter(function (i) { return i.activo; }).map(function (i) { return i.nombre; });
+  if (cfg.listas[c.lista]) {
+    var nombres = cfg.listas[c.lista].filter(function (i) { return i.activo; }).map(function (i) { return i.nombre; });
+    return c.lista === 'Responsables' ? responsablesDelSector_(cfg, c, nombres) : nombres;
+  }
   // Valores fijos separados por coma ("Bueno, Malo"); si no tiene comas es una lista todavía vacía.
   if (c.lista.indexOf(',') < 0) return [];
   return c.lista.split(',').map(function (x) { return x.trim(); }).filter(String);
+}
+
+/** Responsables: solo las personas activas del sector de la planilla (o con "Todos").
+ *  Un nombre agregado a mano en Listas que no es una persona de la app se muestra siempre. */
+function responsablesDelSector_(cfg, c, nombres) {
+  var pl = cfg.planillas.filter(function (p) { return p.id === c.planilla; })[0];
+  var porNombre = {};
+  usuarios_().forEach(function (u) { porNombre[u.nombre.toLowerCase()] = u; });
+  return nombres.filter(function (n) {
+    var u = porNombre[n.toLowerCase()];
+    return !u || (u.activo && (!pl || enSector_(u.sectores, pl.sector)));
+  });
 }
 
 function campoParaCliente_(cfg, c, usados) {

@@ -28,9 +28,12 @@ function accAdminGuardarUsuario_(p, ses) {
     return u.activo && u.id !== p.id && u.nombre.toLowerCase() === nombre.toLowerCase();
   })[0];
   if (repetido) throw errorUsuario_('Ya hay una persona activa con ese nombre. Agregá el segundo apellido o una inicial.');
+  // Si no llegan sectores (pantalla vieja guardada en el navegador) se conservan los que tenía, o "Todos" si es nueva.
+  var sinSectores = p.sectores === undefined || p.sectores === null;
+  var sectores = sinSectores ? null : limpiarSectores_(p.sectores);
 
   var sh = hoja_(HOJAS.USUARIOS);
-  var mc = mapaColumnas_(sh);
+  var mc = asegurarColumnas_(sh, CABECERAS[HOJAS.USUARIOS]);
   var ahora = new Date();
   if (p.id) {
     var fila = leerTabla_(HOJAS.USUARIOS).filter(function (u) { return texto_(u['ID']) === String(p.id); })[0];
@@ -40,6 +43,7 @@ function accAdminGuardarUsuario_(p, ses) {
     sh.getRange(fila._fila, mc.mapa['Nombre'] + 1).setValue(nombre);
     sh.getRange(fila._fila, mc.mapa['Rol'] + 1).setValue(rol);
     sh.getRange(fila._fila, mc.mapa['Email'] + 1).setValue(email);
+    if (!sinSectores) sh.getRange(fila._fila, mc.mapa['Sectores'] + 1).setValue(sectores);
     sh.getRange(fila._fila, mc.mapa['Modificado el'] + 1).setValue(ahora);
     if (nombreViejo !== nombre) asegurarResponsable_(nombre);
   } else {
@@ -52,11 +56,23 @@ function accAdminGuardarUsuario_(p, ses) {
     nuevo[mc.mapa['Activo']] = 'SÍ';
     nuevo[mc.mapa['PIN (protegido)']] = p.pin ? protegerPin_(p.pin) : '';
     nuevo[mc.mapa['Creado el']] = ahora;
+    nuevo[mc.mapa['Sectores']] = sectores || 'Todos';
     sh.appendRow(nuevo);
     asegurarResponsable_(nombre);
   }
   borrarCache_();
   return accAdminDatos_();
+}
+
+/** Sectores elegidos para una persona: uno o varios, o "Todos". */
+function limpiarSectores_(v) {
+  var lista = (Array.isArray(v) ? v : texto_(v).split(',')).map(function (s) { return texto_(s).replace(/\s+/g, ' '); }).filter(String);
+  if (!lista.length) throw errorUsuario_('Elegí al menos un sector (o "Todos").');
+  if (lista.some(function (s) { return s.indexOf(',') >= 0; })) throw errorUsuario_('El nombre de un sector no puede tener comas.');
+  if (lista.some(function (s) { return s.toLowerCase() === 'todos'; })) return 'Todos';
+  var unicos = [];
+  lista.forEach(function (s) { if (!unicos.some(function (x) { return x.toLowerCase() === s.toLowerCase(); })) unicos.push(s); });
+  return unicos.join(', ');
 }
 
 function accAdminCambiarPin_(p) {

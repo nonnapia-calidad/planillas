@@ -40,11 +40,17 @@ function accAdminConfig_() {
   };
 }
 
+/** Sectores de la planta: los de siempre (en orden de proceso) y cualquier otro usado en planillas, tablets o personas. */
 function sectoresConocidos_() {
-  var s = {};
-  config_().planillas.forEach(function (p) { if (p.sector) s[p.sector] = true; });
-  dispositivos_().forEach(function (d) { if (d.sector && d.sector !== 'Todos') s[d.sector] = true; });
-  return Object.keys(s).sort(function (a, b) { return a.localeCompare(b, 'es'); });
+  var lista = SECTORES_BASE.slice();
+  var agregar = function (s) {
+    s = texto_(s);
+    if (s && s.toLowerCase() !== 'todos' && !lista.some(function (x) { return x.toLowerCase() === s.toLowerCase(); })) lista.push(s);
+  };
+  config_().planillas.forEach(function (p) { agregar(p.sector); });
+  dispositivos_().forEach(function (d) { agregar(d.sector); });
+  usuarios_().forEach(function (u) { u.sectores.forEach(agregar); });
+  return lista;
 }
 
 /* ---------- Planillas ---------- */

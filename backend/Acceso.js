@@ -111,6 +111,10 @@ function limpiarSesionesVencidas_() {
 /* ---------- Identificación del operario con PIN ---------- */
 
 function accIdentificar_(p, ses) {
+  if (ses.tipo === 'tablet') {
+    var u = usuarios_().filter(function (x) { return x.id === String(p.usuarioId); })[0];
+    if (u && !enSector_(u.sectores, ses.sector)) throw errorUsuario_(u.nombre + ' no trabaja en ' + ses.sector + '. Pedile a un administrador que le agregue el sector.', 'PERMISO');
+  }
   var usuario = verificarPin_(p.usuarioId, p.pin);
   var token = Utilities.getUuid().replace(/-/g, '');
   var datos = { usuarioId: usuario.id, sesion: ses.clave };
@@ -132,6 +136,7 @@ function operador_(p, ses) {
   if (datos.sesion !== ses.clave) throw errorUsuario_('Volvé a poner tu PIN.', 'OPERADOR');
   var u = usuarios_().filter(function (x) { return x.id === datos.usuarioId; })[0];
   if (!u || !u.activo) throw errorUsuario_('Esa persona ya no está habilitada para cargar.', 'OPERADOR');
+  if (ses.tipo === 'tablet' && !enSector_(u.sectores, ses.sector)) throw errorUsuario_(u.nombre + ' ya no trabaja en ' + ses.sector + '.', 'OPERADOR');
   cache.put(clave, texto, AJUSTES.MINUTOS_OPERARIO * 60); // renueva el tiempo
   return { id: u.id, nombre: u.nombre, rol: u.rol };
 }

@@ -212,3 +212,7 @@ tr.anulada > th, tr.anulada > td:not(.col-estado) { color: var(--gris); text-dec
 .tabla-planilla [data-accion="firmar"] { white-space: nowrap; min-width: 110px; }
 .pestanas { flex-wrap: wrap; }
 @media (max-width: 520px) { .pestanas button { padding: 8px 10px; flex: 1 1 40%; border-radius: var(--radio); border-bottom: 2px solid var(--borde); } }
+.formulario fieldset.sectores { border: 2px solid var(--borde); border-radius: 8px; padding: 8px 14px 4px; margin: 0 0 14px; }
+.formulario fieldset.sectores legend { font-weight: 700; padding: 0 6px; }
+.opciones-sector { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 0 12px; }
+.formulario .opciones-sector label.check { margin-bottom: 8px; }

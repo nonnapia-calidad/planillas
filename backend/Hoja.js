@@ -17,7 +17,7 @@ var CABECERAS = {
     'Suma total', 'Mínimo', 'Máximo', 'Decimales', 'Alerta si', 'Valor inicial', 'Nivel', 'Orden', 'Activo',
     'Mostrar si', 'Firma posterior'],
   Listas: ['Lista', 'ID', 'Nombre', 'Activo', 'Orden'],
-  Usuarios: ['ID', 'Nombre', 'Rol', 'Email', 'Activo', 'PIN (protegido)', 'Creado el', 'Modificado el'],
+  Usuarios: ['ID', 'Nombre', 'Rol', 'Email', 'Activo', 'PIN (protegido)', 'Creado el', 'Modificado el', 'Sectores'],
   Dispositivos: ['Email', 'Sector', 'Descripción', 'Activo', 'Creado el'],
   Historial: ['Fecha y hora', 'Usuario', 'Planilla', 'ID registro', 'Campo', 'Valor anterior', 'Valor nuevo', 'Motivo']
 };
@@ -172,6 +172,23 @@ function config_() {
   return cfg;
 }
 
+/** Sectores de la planta, en el orden del proceso. Se pueden sumar otros escribiéndolos en una planilla o tablet. */
+var SECTORES_BASE = ['Recibo', 'Pasteurizador', 'Tinas', 'Laboratorio', 'Saladero', 'Maduración', 'Mantenimiento'];
+
+/** "Pasteurizador, Tinas" → ['Pasteurizador', 'Tinas']. Vacío o "Todos" → ['Todos'] (las personas viejas no tienen sector). */
+function sectoresDe_(v) {
+  var lista = texto_(v).split(',').map(function (s) { return s.trim(); }).filter(String);
+  if (!lista.length || lista.some(function (s) { return s.toLowerCase() === 'todos'; })) return ['Todos'];
+  return lista;
+}
+
+/** ¿La persona trabaja en ese sector? Un sector "Todos" (tablet o persona) abarca a todos. */
+function enSector_(sectoresPersona, sector) {
+  var s = texto_(sector).toLowerCase();
+  if (!s || s === 'todos') return true;
+  return (sectoresPersona || ['Todos']).some(function (x) { x = x.toLowerCase(); return x === 'todos' || x === s; });
+}
+
 function usuarios_() {
   var cache = CacheService.getScriptCache();
   var guardado = cache.get('usuarios');
@@ -180,7 +197,7 @@ function usuarios_() {
     return {
       id: texto_(u['ID']), nombre: texto_(u['Nombre']), rol: texto_(u['Rol']) || 'Operario',
       email: texto_(u['Email']).toLowerCase(), activo: esSi_(u['Activo']),
-      tienePin: !!texto_(u['PIN (protegido)'])
+      tienePin: !!texto_(u['PIN (protegido)']), sectores: sectoresDe_(u['Sectores'])
     };
   }).filter(function (u) { return u.id; });
   cache.put('usuarios', JSON.stringify(lista), AJUSTES.MINUTOS_CACHE_CONFIG * 60);

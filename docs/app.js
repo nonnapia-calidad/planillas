@@ -1133,7 +1133,7 @@ function enviarAdmin(accion, datos, m, pestana, mensajeOk) {
   var boton = m ? m.querySelector('[type="submit"]') : null;
   if (boton) { boton.disabled = true; boton.textContent = 'Guardando…'; }
   return api(accion, datos).then(function (d) {
-    E.admin = d; cerrarModal(); pintarAdmin(pestana); aviso(mensajeOk || 'Guardado ✓', 'ok');
+    E.admin = d; E.config = null; cerrarModal(); pintarAdmin(pestana); // las listas (ej. Responsables) pueden haber cambiado aviso(mensajeOk || 'Guardado ✓', 'ok');
   }).catch(function (err) {
     if (boton) { boton.disabled = false; boton.textContent = 'Guardar'; }
     if (m) m.querySelector('.form-error').textContent = err.message; else manejarError(err);

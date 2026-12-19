@@ -51,7 +51,7 @@ function copiasImprimiblesDe_(desde, hasta, soloFaltantes) {
   var inicio = Date.now();
   var cfg = config_();
   var mes = desde.slice(0, 7);
-  var carpeta = carpetaDelMes_(mes);
+  var carpeta = carpetaDelMes_(mes, false); // la carpeta del mes se crea recién con el primer PDF
   var logo = logoEnLinea_();
   var hechas = 0, salteadas = [];
 
@@ -67,18 +67,19 @@ function copiasImprimiblesDe_(desde, hasta, soloFaltantes) {
   for (var i = 0; i < tandas.length; i++) {
     var partes = tandas[i];
     var nombre = partes[0].codigo + ' ' + (partes[0].grupo || partes[0].nombre) + ' - ' + mes;
-    if (soloFaltantes && driveBuscar_(nombre + '.pdf', carpeta.id).length) continue; // ya se hizo en una vuelta anterior
+    if (soloFaltantes && carpeta && driveBuscar_(nombre + '.pdf', carpeta.id).length) continue; // ya se hizo en una vuelta anterior
     if ((Date.now() - inicio) / 60000 > MINUTOS_MAXIMOS_COPIA) { salteadas.push(nombre); continue; }
     var rs = partes.map(function (pl) { return datosImpresion_(cfg, pl, desde, hasta); });
     if (!rs.some(function (r) { return r.dias.length; })) continue; // sin nada cargado en el mes
     var html = documentoImprimible_(rs, logo);
     var pdf = Utilities.newBlob(html, 'text/html', nombre + '.html').getAs('application/pdf').setName(nombre + '.pdf');
+    carpeta = carpeta || carpetaDelMes_(mes, true);
     // si ya estaba (se volvió a armar el mes), se reemplaza
     driveBuscar_(nombre + '.pdf', carpeta.id).forEach(function (f) { Drive.Files.update({ trashed: true }, f.id); });
     Drive.Files.create({ name: nombre + '.pdf', parents: [carpeta.id], mimeType: 'application/pdf' }, pdf);
     hechas++;
   }
-  Logger.log('Copias imprimibles de ' + mes + ': ' + hechas + ' PDF en la carpeta "' + carpeta.name + '".' +
+  Logger.log('Copias imprimibles de ' + mes + ': ' + (hechas ? hechas + ' PDF en la carpeta "' + carpeta.name + '".' : (carpeta ? 'no faltaba ningún PDF.' : 'no hubo registros, no se armó ningún PDF.')) +
     (salteadas.length ? ' Faltan ' + salteadas.length + ': se siguen armando solas en un minuto.' : ''));
   return { mes: mes, hechas: hechas, salteadas: salteadas };
 }
@@ -89,8 +90,8 @@ function copiasImprimiblesDe_(desde, hasta, soloFaltantes) {
  */
 var TIPO_CARPETA = 'application/vnd.google-apps.folder';
 
-/** Carpeta del mes dentro de la carpeta de copias (se crean la primera vez). Devuelve { id, name }. */
-function carpetaDelMes_(mes) {
+/** Carpeta del mes dentro de la carpeta de copias. Si no existe: la crea (crear = true) o devuelve null. */
+function carpetaDelMes_(mes, crear) {
   var props = PropertiesService.getScriptProperties();
   var raiz = null;
   var id = props.getProperty('CARPETA_COPIAS_PDF');
@@ -100,12 +101,14 @@ function carpetaDelMes_(mes) {
       if (raiz.trashed) raiz = null;
     } catch (e) { raiz = null; }
   }
+  if (!raiz && !crear) return null;
   if (!raiz) {
     raiz = Drive.Files.create({ name: AJUSTES.APP_NOMBRE + ' - Copias imprimibles', mimeType: TIPO_CARPETA }, null, { fields: 'id,name' });
     props.setProperty('CARPETA_COPIAS_PDF', raiz.id);
   }
   var hay = driveBuscar_(mes, raiz.id, TIPO_CARPETA);
-  return hay.length ? hay[0] : Drive.Files.create({ name: mes, mimeType: TIPO_CARPETA, parents: [raiz.id] }, null, { fields: 'id,name' });
+  if (hay.length || !crear) return hay[0] || null;
+  return Drive.Files.create({ name: mes, mimeType: TIPO_CARPETA, parents: [raiz.id] }, null, { fields: 'id,name' });
 }
 
 /** Archivos (o carpetas) con ese nombre dentro de una carpeta, sin los de la papelera. */

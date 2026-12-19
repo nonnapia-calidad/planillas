@@ -67,37 +67,52 @@ function copiasImprimiblesDe_(desde, hasta, soloFaltantes) {
   for (var i = 0; i < tandas.length; i++) {
     var partes = tandas[i];
     var nombre = partes[0].codigo + ' ' + (partes[0].grupo || partes[0].nombre) + ' - ' + mes;
-    if (soloFaltantes && carpeta.getFilesByName(nombre + '.pdf').hasNext()) continue; // ya se hizo en una vuelta anterior
+    if (soloFaltantes && driveBuscar_(nombre + '.pdf', carpeta.id).length) continue; // ya se hizo en una vuelta anterior
     if ((Date.now() - inicio) / 60000 > MINUTOS_MAXIMOS_COPIA) { salteadas.push(nombre); continue; }
     var rs = partes.map(function (pl) { return datosImpresion_(cfg, pl, desde, hasta); });
     if (!rs.some(function (r) { return r.dias.length; })) continue; // sin nada cargado en el mes
     var html = documentoImprimible_(rs, logo);
     var pdf = Utilities.newBlob(html, 'text/html', nombre + '.html').getAs('application/pdf').setName(nombre + '.pdf');
     // si ya estaba (se volvió a armar el mes), se reemplaza
-    var viejos = carpeta.getFilesByName(nombre + '.pdf');
-    while (viejos.hasNext()) viejos.next().setTrashed(true);
-    carpeta.createFile(pdf);
+    driveBuscar_(nombre + '.pdf', carpeta.id).forEach(function (f) { Drive.Files.update({ trashed: true }, f.id); });
+    Drive.Files.create({ name: nombre + '.pdf', parents: [carpeta.id], mimeType: 'application/pdf' }, pdf);
     hechas++;
   }
-  Logger.log('Copias imprimibles de ' + mes + ': ' + hechas + ' PDF en la carpeta "' + carpeta.getName() + '".' +
+  Logger.log('Copias imprimibles de ' + mes + ': ' + hechas + ' PDF en la carpeta "' + carpeta.name + '".' +
     (salteadas.length ? ' Faltan ' + salteadas.length + ': se siguen armando solas en un minuto.' : ''));
   return { mes: mes, hechas: hechas, salteadas: salteadas };
 }
 
-/** Carpeta del mes dentro de la carpeta de copias (se crean la primera vez). */
+/*
+ * Carpetas y archivos con el servicio "Drive" (API de Google Drive): funciona con el permiso chico
+ * "solo los archivos que crea esta app" (DriveApp pediría acceso a todo el Drive).
+ */
+var TIPO_CARPETA = 'application/vnd.google-apps.folder';
+
+/** Carpeta del mes dentro de la carpeta de copias (se crean la primera vez). Devuelve { id, name }. */
 function carpetaDelMes_(mes) {
   var props = PropertiesService.getScriptProperties();
   var raiz = null;
   var id = props.getProperty('CARPETA_COPIAS_PDF');
   if (id) {
-    try { raiz = DriveApp.getFolderById(id); if (raiz.isTrashed()) raiz = null; } catch (e) { raiz = null; }
+    try {
+      raiz = Drive.Files.get(id, { fields: 'id,name,trashed' });
+      if (raiz.trashed) raiz = null;
+    } catch (e) { raiz = null; }
   }
   if (!raiz) {
-    raiz = DriveApp.createFolder(AJUSTES.APP_NOMBRE + ' - Copias imprimibles');
-    props.setProperty('CARPETA_COPIAS_PDF', raiz.getId());
+    raiz = Drive.Files.create({ name: AJUSTES.APP_NOMBRE + ' - Copias imprimibles', mimeType: TIPO_CARPETA }, null, { fields: 'id,name' });
+    props.setProperty('CARPETA_COPIAS_PDF', raiz.id);
   }
-  var hay = raiz.getFoldersByName(mes);
-  return hay.hasNext() ? hay.next() : raiz.createFolder(mes);
+  var hay = driveBuscar_(mes, raiz.id, TIPO_CARPETA);
+  return hay.length ? hay[0] : Drive.Files.create({ name: mes, mimeType: TIPO_CARPETA, parents: [raiz.id] }, null, { fields: 'id,name' });
+}
+
+/** Archivos (o carpetas) con ese nombre dentro de una carpeta, sin los de la papelera. */
+function driveBuscar_(nombre, carpetaId, tipo) {
+  var q = "name = '" + nombre.replace(/'/g, "\\'") + "' and '" + carpetaId + "' in parents and trashed = false" +
+    (tipo ? " and mimeType = '" + tipo + "'" : '');
+  return Drive.Files.list({ q: q, fields: 'files(id,name)', pageSize: 100 }).files || [];
 }
 
 /** El logo como imagen dentro del PDF (si no se puede bajar, el PDF sale igual, sin logo). */

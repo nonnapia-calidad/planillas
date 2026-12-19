@@ -238,3 +238,32 @@ tr.anulada > th, tr.anulada > td:not(.col-estado) { color: var(--gris); text-dec
 }
 .banner-cerrado { background: var(--gris-claro); border: 2px solid var(--borde); }
 .banner-reabierto { background: #FFF4D6; border: 2px solid var(--dorado); font-weight: 400; display: block; }
+
+/* ---------- Vista para imprimir (auditorías) ---------- */
+.barra-impresion { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; justify-content: space-between; margin-bottom: 12px; }
+.hoja-impresion { width: 100%; border-collapse: collapse; background: #fff; }
+.hoja-impresion > thead > tr > td, .hoja-impresion > tfoot > tr > td, .hoja-impresion > tbody > tr > td { padding: 0; }
+.hoja-impresion .papel { margin-bottom: 10px; }
+.imp-dia { margin-bottom: 18px; break-inside: avoid-page; }
+.imp-dia h3 { margin: 6px 0; font-size: 1rem; }
+.imp-datos { display: flex; flex-wrap: wrap; gap: 4px 20px; margin: 4px 0 8px; font-size: 0.9rem; }
+.imp-subtitulo { font-weight: 700; margin: 6px 0 4px; }
+.imp-tabla { border-collapse: collapse; width: 100%; font-size: 0.85rem; margin-bottom: 6px; }
+.imp-tabla th, .imp-tabla td { border: 1px solid var(--negro); padding: 3px 5px; vertical-align: top; text-align: left; }
+.imp-tabla thead th { background: var(--celeste-claro); }
+.imp-tabla tfoot th, .imp-tabla tfoot td { font-weight: 700; }
+.imp-tabla tr.anulada td { text-decoration: line-through; color: var(--gris); }
+.imp-tabla td.imp-cargo { white-space: nowrap; font-size: 0.8rem; }
+.imp-lista { width: auto; min-width: 50%; }
+.imp-pie { display: flex; justify-content: space-between; gap: 12px; border: 1px solid var(--negro); padding: 6px 10px; margin-top: 10px; font-size: 0.85rem; }
+.imp-generado { font-size: 0.75rem; color: var(--gris); margin-top: 4px; }
+.imp-vacio { padding: 20px; text-align: center; }
+
+@media print {
+  @page { size: A4 landscape; margin: 8mm; }
+  body { background: #fff !important; }
+  #encabezado, #aviso, #modal, .no-imprimir { display: none !important; }
+  main#app { padding: 0 !important; margin: 0 !important; max-width: none !important; }
+  .imp-tabla thead th { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .imp-tabla { font-size: 8.5pt; }
+}

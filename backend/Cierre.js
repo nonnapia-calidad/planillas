@@ -52,8 +52,66 @@ function accReabrirDia_(p, ses) {
   return accAbrirPlanilla_({ planillaId: pl.id, fecha: clave, operador: p.operador }, ses);
 }
 
-/** Lo ejecuta Google todas las noches (lo programa "instalar"). */
+/** Lo ejecuta Google todas las noches (lo programa "instalar"): cierra los días anteriores y hace la copia de seguridad. */
 function cerrarDiasAnteriores() {
+  cerrarDias_();
+  try {
+    copiaDeSeguridad_();
+  } catch (err) {
+    console.error('No se pudo hacer la copia de seguridad: ' + err);
+  }
+}
+
+/**
+ * Para probar a mano desde el editor: hace ahora la copia de seguridad del día.
+ * Las copias son archivos de Google Sheets en tu Drive, uno por cada día del mes
+ * ("… Copia de seguridad (día 05)"): cada noche se reescribe la del día, así quedan las últimas ~30.
+ */
+function copiaDeSeguridadAhora() {
+  var copia = copiaDeSeguridad_();
+  Logger.log('Copia de seguridad hecha: ' + copia.getUrl());
+}
+
+function copiaDeSeguridad_() {
+  var props = PropertiesService.getScriptProperties();
+  var dia = Utilities.formatDate(new Date(), zona_(), 'dd');
+  var clave = 'COPIA_DIA_' + dia;
+  var libro = libro_();
+  var copia = null;
+  var id = props.getProperty(clave);
+  if (id) {
+    try { copia = SpreadsheetApp.openById(id); } catch (err) { copia = null; } // la borraron: se crea de nuevo
+  }
+  if (!copia) {
+    copia = SpreadsheetApp.create(AJUSTES.APP_NOMBRE + ' - Copia de seguridad (día ' + dia + ')');
+    props.setProperty(clave, copia.getId());
+  }
+  var info = copia.getSheetByName('Copia') || copia.insertSheet('Copia', 0);
+  info.clear();
+  info.getRange(1, 1, 3, 2).setValues([
+    ['Copia de seguridad de', libro.getName()],
+    ['Hecha el', Utilities.formatDate(new Date(), zona_(), 'dd/MM/yyyy HH:mm')],
+    ['Para recuperar', 'Copiá las filas que necesites de esta copia al Sheet original (o avisale a quien administra la app).']
+  ]);
+  var nombres = { Copia: true };
+  libro.getSheets().forEach(function (sh) {
+    var nombre = sh.getName();
+    nombres[nombre] = true;
+    var destino = copia.getSheetByName(nombre) || copia.insertSheet(nombre);
+    destino.clear();
+    var filas = sh.getLastRow(), cols = sh.getLastColumn();
+    if (!filas || !cols) return;
+    if (destino.getMaxRows() < filas) destino.insertRowsAfter(destino.getMaxRows(), filas - destino.getMaxRows());
+    if (destino.getMaxColumns() < cols) destino.insertColumnsAfter(destino.getMaxColumns(), cols - destino.getMaxColumns());
+    destino.getRange(1, 1, filas, cols).setValues(sh.getRange(1, 1, filas, cols).getValues());
+  });
+  // hojas que ya no existen en el original (o la "Hoja 1" vacía de un archivo nuevo)
+  copia.getSheets().forEach(function (sh) { if (!nombres[sh.getName()]) copia.deleteSheet(sh); });
+  SpreadsheetApp.flush();
+  return copia;
+}
+
+function cerrarDias_() {
   var hoy = hoyClave_();
   var libro = libro_();
   config_().planillas.forEach(function (pl) {

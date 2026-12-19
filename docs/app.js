@@ -405,7 +405,9 @@ function pintarPlanilla() {
     cabeceraPapel(pl) +
     '<div class="barra-fecha"><label>Fecha <input type="date" id="fecha" value="' + esc(d.fecha) + '" max="' + esc(d.hoy) + '"></label>' +
     (d.fecha !== d.hoy ? '<span class="etiqueta-aviso">Estás viendo otro día' + (d.puedeCargar ? '' : ' (solo lectura)') + '</span>' : '') +
-    '<span class="chico">Cargando como <b>' + esc(d.operador) + '</b></span></div>' +
+    '<span class="chico">Cargando como <b>' + esc(d.operador) + '</b></span>' +
+    (E.info && E.info.tipo === 'admin' ? '<button class="boton secundario chico-b" data-accion="imprimir">🖨 Ver / imprimir</button>' : '') +
+    '</div>' +
     cierreHtml() +
     '<div id="banner-alerta"></div>' +
     '<div class="tabla-envoltorio"><table class="tabla-planilla"><thead><tr><th class="col-item">' + esc(esLibre ? 'N°' : pl.etiquetaItem) + '</th>' +
@@ -986,6 +988,119 @@ function reabrirDia() {
     });
 }
 
+/* ================= Vista para imprimir (auditorías) ================= */
+
+function dialogoImprimir() {
+  var d = E.planilla;
+  if (E.sucio) { aviso('Primero guardá (o descartá) los cambios de la planilla.', 'error'); return; }
+  var primeroDelMes = d.fecha.slice(0, 8) + '01';
+  modal('<h2>Ver / imprimir ' + esc(d.planilla.codigo) + '</h2><form class="formulario">' +
+    '<p class="modal-texto">Se arma con el formato de la planilla en papel, para imprimir o guardar como PDF.</p>' +
+    '<div class="dos-columnas"><label>Desde<input type="date" name="desde" required value="' + esc(d.fecha) + '" max="' + esc(d.hoy) + '"></label>' +
+    '<label>Hasta<input type="date" name="hasta" required value="' + esc(d.fecha) + '" max="' + esc(d.hoy) + '"></label></div>' +
+    '<p><button type="button" class="boton chico-b" data-m="mes">Todo este mes</button></p>' +
+    '<p class="msj-error form-error"></p>' +
+    '<div class="fila-botones"><button type="button" class="boton secundario" data-m="cancelar">Cancelar</button>' +
+    '<button type="submit" class="boton principal">Ver</button></div></form>',
+    function (m) {
+      var f = m.querySelector('form');
+      m.querySelector('[data-m="cancelar"]').onclick = cerrarModal;
+      m.querySelector('[data-m="mes"]').onclick = function () { f.desde.value = primeroDelMes; f.hasta.value = d.fecha; };
+      f.onsubmit = function (ev) {
+        ev.preventDefault();
+        var boton = f.querySelector('[type="submit"]');
+        boton.disabled = true; boton.textContent = 'Armando…';
+        api('verParaImprimir', { planillaId: d.planilla.id, desde: f.desde.value, hasta: f.hasta.value })
+          .then(function (r) { cerrarModal(); pintarImpresion(r); })
+          .catch(function (err) { boton.disabled = false; boton.textContent = 'Ver'; m.querySelector('.form-error').textContent = err.message; });
+      };
+    });
+}
+
+function fechaCorta(clave) {
+  var p = String(clave || '').split('-');
+  return p.length === 3 ? p[2] + '/' + p[1] + '/' + p[0] : String(clave || '');
+}
+
+function valorImpreso(c, v) {
+  if (v === null || v === undefined || v === '') return '';
+  if (c.tipo === 'numero') return mostrarNumero(v);
+  if (c.tipo === 'fecha') return fechaCorta(v);
+  return String(v);
+}
+
+function pintarImpresion(r) {
+  var pl = r.planilla;
+  var campos = function (nivel) { return r.campos.filter(function (c) { return c.nivel === nivel; }); };
+  var cFila = campos('fila'), cEnc = campos('encabezado'), cDet = campos('detalle'), cLis = campos('lista');
+  var porItem = pl.forma === 'por_item';
+  // columna del detalle: antes del total que se calcula con él (ej. "Litros totales"), o al final
+  var cols = cFila.slice();
+  if (cDet.length) {
+    var pos = cFila.map(function (c) { return (c.vieneDe || '').indexOf('detalle.') === 0; }).indexOf(true);
+    cols.splice(pos < 0 ? cols.length : pos, 0, 'detalle');
+  }
+  var hayTotales = cFila.some(function (c) { return c.suma; });
+  // datos del día: los cortos van arriba (ej. control pre operacional, leche de los silos), los textos largos abajo
+  var encArriba = cEnc.filter(function (c) { return c.tipo !== 'texto_largo'; });
+  var encAbajo = cEnc.filter(function (c) { return c.tipo === 'texto_largo'; });
+  var datosDia = function (lista, enc) {
+    if (!lista.length) return '';
+    return '<div class="imp-datos">' + lista.map(function (c) {
+      return '<span><b>' + esc(c.etiqueta) + ':</b> ' + (enc ? esc(valorImpreso(c, enc.valores[c.id])) : '') + '</span>';
+    }).join('') + '</div>';
+  };
+
+  var dias = r.dias.map(function (dia) {
+    var totales = {};
+    var filas = dia.filas.map(function (f, i) {
+      var anulada = f.estado === 'Anulado';
+      return '<tr' + (anulada ? ' class="anulada"' : '') + '><td>' + esc(porItem ? f.item : String(i + 1)) + '</td>' +
+        cols.map(function (c) {
+          if (c === 'detalle') {
+            return '<td>' + f.detalle.map(function (l) {
+              return esc(cDet.map(function (x) { return valorImpreso(x, l[x.id]); }).filter(String).join(': '));
+            }).join('<br>') + '</td>';
+          }
+          var v = f.valores[c.id];
+          if (c.suma && !anulada && typeof v === 'number') totales[c.id] = (totales[c.id] || 0) + v;
+          return '<td>' + esc(valorImpreso(c, v)) + '</td>';
+        }).join('') +
+        '<td class="imp-cargo">' + (anulada ? '<b>ANULADO</b> ' : '') + esc(f.creadoPor) + ' ' + esc(String(f.creadoEl || '').slice(-5)) +
+        (f.modificadoPor ? '<br><small>corrigió ' + esc(f.modificadoPor) + '</small>' : '') + '</td></tr>';
+    }).join('');
+    var tabla = dia.filas.length
+      ? '<table class="imp-tabla"><thead><tr><th>' + esc(porItem ? pl.etiquetaItem : 'N°') + '</th>' +
+        cols.map(function (c) { return '<th>' + esc(c === 'detalle' ? pl.nombreDetalle : c.etiqueta) + '</th>'; }).join('') +
+        '<th>Cargó</th></tr></thead><tbody>' + filas + '</tbody>' +
+        (hayTotales ? '<tfoot><tr><th>Total</th>' + cols.map(function (c) {
+          return '<td>' + (c !== 'detalle' && c.suma ? esc(mostrarNumero(totales[c.id] || 0)) : '') + '</td>';
+        }).join('') + '<td></td></tr></tfoot>' : '') + '</table>'
+      : '<p class="chico">Sin registros.</p>';
+    var lista = cLis.length && dia.lista.length
+      ? '<table class="imp-tabla imp-lista"><thead><tr>' + cLis.map(function (c) { return '<th>' + esc(c.etiqueta) + '</th>'; }).join('') +
+        '</tr></thead><tbody>' + dia.lista.map(function (l) {
+          return '<tr>' + cLis.map(function (c) { return '<td>' + esc(valorImpreso(c, l[c.id])) + '</td>'; }).join('') + '</tr>';
+        }).join('') + '</tbody></table>'
+      : '';
+    return '<section class="imp-dia"><h3>Fecha: ' + esc(fechaLarga(dia.fecha)) + '</h3>' +
+      datosDia(encArriba, dia.encabezado) +
+      (lista ? '<div class="imp-subtitulo">' + esc(pl.nombreLista) + '</div>' + lista : '') +
+      tabla + datosDia(encAbajo, dia.encabezado) + '</section>';
+  }).join('');
+
+  var rango = r.desde === r.hasta ? fechaCorta(r.desde) : 'del ' + fechaCorta(r.desde) + ' al ' + fechaCorta(r.hasta);
+  $app.innerHTML = '<div class="barra-impresion no-imprimir">' +
+    '<button class="boton secundario" data-accion="volver-planilla">← Volver a la planilla</button>' +
+    '<span>' + esc(pl.codigo) + ' · ' + esc(rango) + ' · ' + r.dias.length + ' día' + (r.dias.length === 1 ? '' : 's') + ' con registros</span>' +
+    '<button class="boton principal" data-accion="imprimir-ya">🖨 Imprimir / Guardar PDF</button></div>' +
+    '<table class="hoja-impresion"><thead><tr><td>' + cabeceraPapel(pl) + '</td></tr></thead>' +
+    '<tfoot><tr><td><div class="imp-pie"><span>Redactó: ' + esc(pl.elaboro) + '</span><span>Revisó: ' + esc(pl.reviso) + '</span><span>Aprobó: ' + esc(pl.aprobo) + '</span></div>' +
+    '<div class="imp-generado">Impreso desde la app el ' + esc(r.generado) + ' · ' + esc(rango) + '</div></td></tr></tfoot>' +
+    '<tbody><tr><td>' + (dias || '<p class="imp-vacio">No hay registros cargados ' + esc(rango) + '.</p>') + '</td></tr></tbody></table>';
+  window.scrollTo(0, 0);
+}
+
 /* ================= Administración ================= */
 
 function abrirAdmin(pestana) {
@@ -1395,6 +1510,9 @@ var ACCIONES = {
   abrir: function (b) { abrirPlanilla(b.getAttribute('data-id'), E.info.hoy); },
   guardar: guardar,
   'agregar-registro': agregarRegistro,
+  imprimir: dialogoImprimir,
+  'imprimir-ya': function () { window.print(); },
+  'volver-planilla': function () { pintarPlanilla(); },
   'agregar-linea': agregarLinea,
   'agregar-lista': agregarALista,
   'quitar-linea': quitarLinea,

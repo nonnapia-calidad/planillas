@@ -92,10 +92,10 @@ function accAdminGuardarPlanilla_(p) {
       renombrarColumna_(texto_(actual['Hoja de registros']), texto_(actual['Etiqueta ítem']), datos['Etiqueta ítem']);
     }
     escribirCampos_(sh, mc, actual._fila, datos);
-    // El encabezado del papel (código, revisión, fechas y firmas) es el mismo para todas las pestañas del grupo.
+    // El encabezado del papel (código, revisión, fechas y firmas) y el sector son los mismos para todas las pestañas del grupo.
     if (grupo) {
       var comun = {};
-      ['Código', 'Revisión', 'FR', 'FV', 'Elaboró', 'Revisó', 'Aprobó'].forEach(function (k) { comun[k] = datos[k]; });
+      ['Código', 'Sector', 'Revisión', 'FR', 'FV', 'Elaboró', 'Revisó', 'Aprobó'].forEach(function (k) { comun[k] = datos[k]; });
       filas.forEach(function (f) {
         if (f._fila !== actual._fila && texto_(f['Grupo']) === grupo) escribirCampos_(sh, mc, f._fila, comun);
       });

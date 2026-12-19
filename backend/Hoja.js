@@ -14,7 +14,7 @@ var HOJAS = {
 var CABECERAS = {
   Config_Planillas: ['ID', 'Código', 'Nombre', 'Sector', 'Forma', 'Lista base', 'Etiqueta ítem',
     'Hoja de registros', 'Revisión', 'FR', 'FV', 'Elaboró', 'Revisó', 'Aprobó', 'Estado', 'Orden',
-    'Edición compartida', 'Nombre del detalle', 'Nombre de la lista', 'Imprimir como ficha', 'Firmas al imprimir', 'Grupo', 'Pestaña'],
+    'Edición compartida', 'Nombre del detalle', 'Nombre de la lista', 'Imprimir como ficha', 'Firmas al imprimir', 'Grupo', 'Pestaña', 'Vista'],
   Config_Campos: ['ID planilla', 'ID campo', 'Etiqueta', 'Tipo', 'Lista o valores', 'Obligatorio',
     'Suma total', 'Mínimo', 'Máximo', 'Decimales', 'Alerta si', 'Valor inicial', 'Nivel', 'Orden', 'Activo',
     'Mostrar si', 'Firma posterior', 'Viene de', 'Sección'],
@@ -161,7 +161,9 @@ function config_() {
       ficha: esSi_(p['Imprimir como ficha']),
       firmasImprimir: texto_(p['Firmas al imprimir']).split(',').map(function (s) { return s.trim(); }).filter(String),
       // Grupo: varias planillas que se muestran en una sola tarjeta, cada una en su pestaña (ej. POES: Pre-op, Op y Post-op).
-      grupo: texto_(p['Grupo']), pestana: texto_(p['Pestaña'])
+      grupo: texto_(p['Grupo']), pestana: texto_(p['Pestaña']),
+      // Vista especial de la pantalla (ej. "mapa_salado": mapa de las piletas de la R-010)
+      vista: texto_(p['Vista'])
     };
   }).filter(function (p) { return p.id; });
   planillas.sort(function (a, b) { return a.orden - b.orden; });

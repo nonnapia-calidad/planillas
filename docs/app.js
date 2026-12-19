@@ -425,7 +425,7 @@ function pintarPlanilla() {
     E.numNuevas = 0;
     filasHtml = d.filas.map(function (f, i) { return filaHtml({ nombre: 'Registro ' + (i + 1), corto: String(i + 1), activo: true }, f, camposFila); }).join('');
     // Si no hay nada cargado hoy, ya aparece una fila vacía para empezar.
-    if (d.puedeCargar && !d.filas.some(function (f) { return f.estado !== 'Anulado'; })) filasHtml += filaNuevaHtml(camposFila);
+    if (d.puedeCargar && !esMapa() && !d.filas.some(function (f) { return f.estado !== 'Anulado'; })) filasHtml += filaNuevaHtml(camposFila);
     else if (esControl && !d.filas.length) filasHtml = '<tr><td class="sin-registro">No se completó ese día.</td></tr>';
   } else {
     filasHtml = d.items.map(function (it) { return filaHtml(it, porItem[it.nombre.toLowerCase()], camposFila); }).join('');
@@ -441,6 +441,7 @@ function pintarPlanilla() {
     '</div>' +
     cierreHtml() +
     '<div id="banner-alerta"></div>' +
+    mapaPiletasHtml() +
     '<div class="tabla-envoltorio"><table class="tabla-planilla"><thead><tr><th class="col-item">' + esc(esLibre ? 'N°' : pl.etiquetaItem) + '</th>' +
     cols.map(function (c) {
       if (c === 'detalle') return '<th class="col-detalle">' + esc(pl.nombreDetalle) + '</th>';
@@ -453,7 +454,7 @@ function pintarPlanilla() {
       return c === 'detalle' ? '<td></td>' : '<td class="total" data-total="' + esc(c.id) + '"></td>';
     }).join('') + '<td></td></tr></tfoot>' : '') +
     '</table></div>' +
-    (esLibre && !esControl && d.puedeCargar ? '<button class="boton secundario agregar-registro" data-accion="agregar-registro">+ Agregar registro</button>' : '') +
+    (esLibre && !esControl && !esMapa() && d.puedeCargar ? '<button class="boton secundario agregar-registro" data-accion="agregar-registro">+ Agregar registro</button>' : '') +
     listaDelDiaHtml() +
     camposEnc.map(function (c) { return campoEncabezado(c); }).join('') +
     '<div class="barra-guardar"><button class="boton secundario" data-accion="volver">← Volver</button>' +
@@ -572,6 +573,126 @@ function pestanasHtml(pl, fecha) {
     return '<button class="' + (actual ? 'activa' : '') + '" data-accion="pestana-grupo" data-id="' + esc(p.id) + '" data-fecha="' + esc(fecha) + '">' +
       esc(p.pestana || p.nombre) + (fecha === E.info.hoy ? (p.hoy.pendiente ? ' <span class="punto">●</span>' : (p.hoy.cargados ? ' ✓' : '')) : '') + '</button>';
   }).join('') + '</div>';
+}
+
+/* ================= R-010: mapa de las piletas de salado ================= */
+
+var PILETAS = [{ nombre: 'Chica', casilleros: 8, porFila: 4 }, { nombre: 'Grande', casilleros: 10, porFila: 5 }];
+
+function esMapa() {
+  return E.planilla && E.planilla.planilla.vista === 'mapa_salado' && !!E.planilla.enSalmuera;
+}
+
+function quesoEn(pileta, casillero, lugar) {
+  return (E.planilla.enSalmuera || []).filter(function (q) {
+    return String(q.valores.pileta) === pileta && String(q.valores.casillero) === String(casillero) && String(q.valores.lugar) === String(lugar);
+  })[0];
+}
+
+function mapaPiletasHtml() {
+  if (!esMapa() || E.planilla.fecha !== E.planilla.hoy) return '';
+  var hoy = E.planilla.hoy;
+  var cuenta = { sale: 0, tarde: 0, total: 0 };
+  var piletas = PILETAS.map(function (p) {
+    var cas = [];
+    for (var c = 1; c <= p.casilleros; c++) {
+      var lugares = [1, 2, 3, 4].map(function (l) {
+        var q = quesoEn(p.nombre, c, l);
+        var clase = 'libre', texto = '<span class="libre-txt">libre</span>';
+        if (q) {
+          var sale = String(q.valores.salida || '');
+          clase = sale && sale < hoy ? 'tarde' : (sale === hoy ? 'sale-hoy' : 'ocupado');
+          cuenta.total++;
+          if (clase === 'tarde') cuenta.tarde++;
+          if (clase === 'sale-hoy') cuenta.sale++;
+          texto = '<b>' + esc(q.valores.queso) + '</b><small>' + (clase === 'tarde' ? '¡salía ' : 'sale ') + esc(fechaCorta(sale).slice(0, 5)) + '</small>';
+        }
+        return '<button type="button" class="lugar ' + clase + '" data-accion="lugar-salado" data-pileta="' + p.nombre + '" data-casillero="' + c + '" data-lugar="' + l + '">' + texto + '</button>';
+      }).join('');
+      cas.push('<div class="casillero"><div class="casillero-num">' + c + '</div><div class="casillero-lugares">' + lugares + '</div></div>');
+    }
+    return '<div class="pileta"><h3>Pileta ' + p.nombre.toLowerCase() + '</h3><div class="pileta-grilla" style="grid-template-columns: repeat(' + p.porFila + ', 1fr)">' + cas.join('') + '</div></div>';
+  }).join('');
+  var resumen = cuenta.total + ' queso' + (cuenta.total === 1 ? '' : 's') + ' en salmuera' +
+    (cuenta.sale ? ' · <span class="r-sale">' + cuenta.sale + ' sale' + (cuenta.sale === 1 ? '' : 'n') + ' hoy</span>' : '') +
+    (cuenta.tarde ? ' · <span class="r-tarde">' + cuenta.tarde + ' ya tendría' + (cuenta.tarde === 1 ? '' : 'n') + ' que haber salido</span>' : '');
+  return '<section class="mapa-piletas">' +
+    '<p class="mapa-resumen">' + resumen + '</p>' +
+    '<p class="mapa-ayuda chico">Tocá un lugar libre para cargar el queso que entra, o uno ocupado para marcar que salió. ' +
+    '<span class="ref libre">libre</span> <span class="ref ocupado">en salmuera</span> <span class="ref sale-hoy">sale hoy</span> <span class="ref tarde">atrasado</span></p>' +
+    piletas + '<h3 class="mapa-hoy">Entraron hoy</h3></section>';
+}
+
+function tocarLugar(b) {
+  if (E.sucio) { aviso('Primero guardá (o descartá) los cambios de la planilla.', 'error'); return; }
+  var pileta = b.getAttribute('data-pileta'), cas = b.getAttribute('data-casillero'), lugar = b.getAttribute('data-lugar');
+  var q = quesoEn(pileta, cas, lugar);
+  var donde = 'Pileta ' + pileta.toLowerCase() + ' · casillero ' + cas + ' · lugar ' + lugar;
+  if (q) return lugarOcupado(q, donde);
+  if (!E.planilla.puedeCargar) { aviso('Hoy no se puede cargar en esta planilla.', 'error'); return; }
+  var cQueso = campoPorId('queso'), cResp = campoPorId('responsable');
+  modal('<h2>Entra a salmuera</h2><p class="modal-texto">' + esc(donde) + '</p><form class="formulario">' +
+    '<label>Queso<select name="queso" required><option value="">—</option>' + cQueso.opciones.map(function (o) { return '<option>' + esc(o) + '</option>'; }).join('') + '</select></label>' +
+    '<label>Fecha de salida de salmuera<input type="date" name="salida" required min="' + esc(E.planilla.hoy) + '"></label>' +
+    '<label>Responsable<select name="responsable" required><option value="">—</option>' + cResp.opciones.map(function (o) {
+      return '<option' + (o === valorInicial(cResp) ? ' selected' : '') + '>' + esc(o) + '</option>'; }).join('') + '</select></label>' +
+    '<p class="msj-error form-error"></p>' +
+    '<div class="fila-botones"><button type="button" class="boton secundario" data-m="cancelar">Cancelar</button>' +
+    '<button type="submit" class="boton principal">Guardar</button></div></form>',
+    function (m) {
+      var f = m.querySelector('form');
+      m.querySelector('[data-m="cancelar"]').onclick = cerrarModal;
+      f.onsubmit = function (ev) {
+        ev.preventDefault();
+        var boton = f.querySelector('[type="submit"]');
+        boton.disabled = true; boton.textContent = 'Guardando…';
+        var valores = { pileta: pileta, casillero: cas, lugar: lugar, queso: f.queso.value, salida: f.salida.value, responsable: f.responsable.value };
+        guardarDesdeMapa(E.planilla.hoy, [{ valores: valores }], 'Guardado ✓', function (err) {
+          boton.disabled = false; boton.textContent = 'Guardar';
+          m.querySelector('.form-error').textContent = err.message;
+        });
+      };
+    });
+}
+
+function lugarOcupado(q, donde) {
+  var hoy = E.planilla.hoy, sale = String(q.valores.salida || '');
+  modal('<h2>' + esc(q.valores.queso) + '</h2><p class="modal-texto">' + esc(donde) + '</p>' +
+    '<p>Entró el <b>' + esc(fechaCorta(q.fecha)) + '</b> (cargó ' + esc(q.creadoPor) + ')<br>' +
+    'Sale de salmuera el <b>' + esc(fechaCorta(sale)) + '</b>' + (sale && sale < hoy ? ' <span class="r-tarde">(atrasado)</span>' : (sale === hoy ? ' <span class="r-sale">(hoy)</span>' : '')) + '</p>' +
+    '<p class="msj-error form-error"></p>' +
+    '<div class="fila-botones"><button type="button" class="boton secundario" data-m="cancelar">Cerrar</button>' +
+    '<button type="button" class="boton principal" data-m="salio">✔ Salió de salmuera</button></div>',
+    function (m) {
+      m.querySelector('[data-m="cancelar"]').onclick = cerrarModal;
+      m.querySelector('[data-m="salio"]').onclick = function (ev) {
+        var boton = ev.target;
+        boton.disabled = true; boton.textContent = 'Guardando…';
+        var valores = {};
+        Object.keys(q.valores).forEach(function (k) { valores[k] = q.valores[k]; });
+        valores.salio = E.planilla.operador;
+        // se firma en el día en que entró (aunque ese día ya esté cerrado)
+        guardarDesdeMapa(q.fecha, [{ id: q.id, marca: q.marca, item: '', valores: valores }], 'Salida registrada ✓', function (err) {
+          boton.disabled = false; boton.textContent = '✔ Salió de salmuera';
+          m.querySelector('.form-error').textContent = err.message;
+        });
+      };
+    });
+}
+
+function guardarDesdeMapa(fecha, filas, mensaje, alFallar) {
+  var d = E.planilla;
+  api('guardarPlanilla', { planillaId: d.planilla.id, fecha: fecha, filas: filas })
+    .then(function (r) {
+      cerrarModal();
+      aviso(mensaje, 'ok');
+      if (fecha === d.hoy) { E.planilla = r; E.sucio = false; pintarPlanilla(); } else abrirPlanilla(d.planilla.id, d.hoy);
+    })
+    .catch(function (err) {
+      if (err.codigo === 'OPERADOR') { cerrarModal(); return identificar(function () { abrirPlanilla(d.planilla.id, d.hoy); }); }
+      if (err.codigo === 'SESION' || err.codigo === 'DENEGADO') return manejarError(err);
+      alFallar(err);
+    });
 }
 
 function cabeceraPapel(pl) {
@@ -1637,6 +1758,7 @@ var ACCIONES = {
   volver: function () { salirDePlanilla(pintarInicio); },
   menu: abrirMenu,
   abrir: function (b) { abrirPlanilla(b.getAttribute('data-id'), E.info.hoy); },
+  'lugar-salado': tocarLugar,
   'pestana-grupo': function (b) {
     if (b.classList.contains('activa')) return;
     salirDePlanilla(function () { abrirPlanilla(b.getAttribute('data-id'), b.getAttribute('data-fecha')); });

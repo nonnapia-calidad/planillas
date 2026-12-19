@@ -142,11 +142,13 @@ function accAbrirPlanilla_(p, ses) {
       id: pl.id, codigo: pl.codigo, nombre: pl.nombre, sector: pl.sector, forma: pl.forma,
       etiquetaItem: pl.etiquetaItem, revision: pl.revision, fr: pl.fr, fv: pl.fv,
       elaboro: pl.elaboro, reviso: pl.reviso, aprobo: pl.aprobo, compartida: pl.compartida,
-      nombreDetalle: pl.nombreDetalle, grupo: pl.grupo, pestana: pl.pestana
+      nombreDetalle: pl.nombreDetalle, grupo: pl.grupo, pestana: pl.pestana, vista: pl.vista
     },
     fecha: clave, hoy: hoyClave_(), operador: op.nombre,
     campos: todosLosCampos, items: items, filas: filas, calculados: calculados,
     encabezado: encabezado, lista: lista,
+    // R-010: lo que sigue en las piletas (de cualquier día), para el mapa
+    enSalmuera: pl.vista === VISTA_MAPA_SALADO ? quesosEnSalmuera_(pl, camposFila, hoyClave_()) : null,
     puedeCargar: esHoy || (esAdmin_(op, ses) && abierto),
     cerrado: !abierto, reapertura: reapertura, puedeReabrir: !abierto && esAdmin_(op, ses)
   };
@@ -324,6 +326,8 @@ function accGuardarPlanilla_(p, ses) {
         errores.push(err.message);
       }
     }
+
+    if (pl.vista === VISTA_MAPA_SALADO && nuevas.length) controlarPiletas_(pl, camposFila, clave, nuevas, errores);
 
     if (errores.length) {
       throw errorUsuario_('No se guardó nada. Revisá:\n• ' + errores.join('\n• '),

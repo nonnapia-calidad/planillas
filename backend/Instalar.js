@@ -52,6 +52,7 @@ function instalar() {
   crearHojaConfig_(libro, HOJAS.REAPERTURAS);
   renombrarSectores_(datos.renombrarSectores || {});
   actualizarCampos_(datos.actualizarCampos || []);
+  actualizarPlanillas_(datos.actualizarPlanillas || []);
 
   // Hojas de registros de cada planilla
   borrarCache_();
@@ -133,6 +134,23 @@ function actualizarCampos_(cambios) {
       if (!(col in mc.mapa) || texto_(f[col]) === String(cambio.datos[col])) return;
       sh.getRange(f._fila, mc.mapa[col] + 1).setValue(cambio.datos[col]);
       Logger.log(cambio.planilla + ' – ' + cambio.campo + ': "' + col + '" = ' + cambio.datos[col]);
+    });
+  });
+}
+
+/** Cambia columnas de planillas ya instaladas (ej. la R-010 pasa a mostrarse como mapa de piletas). */
+function actualizarPlanillas_(cambios) {
+  if (!cambios.length) return;
+  var sh = libro_().getSheetByName(HOJAS.PLANILLAS);
+  var mc = mapaColumnas_(sh);
+  var filas = leerTabla_(HOJAS.PLANILLAS);
+  cambios.forEach(function (cambio) {
+    var f = filas.filter(function (x) { return texto_(x['ID']) === cambio.id; })[0];
+    if (!f) return;
+    Object.keys(cambio.datos).forEach(function (col) {
+      if (!(col in mc.mapa) || texto_(f[col]) === String(cambio.datos[col])) return;
+      sh.getRange(f._fila, mc.mapa[col] + 1).setValue(cambio.datos[col]);
+      Logger.log(cambio.id + ': "' + col + '" = ' + cambio.datos[col]);
     });
   });
 }

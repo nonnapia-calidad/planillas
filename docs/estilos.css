@@ -298,3 +298,25 @@ tr.anulada > th, tr.anulada > td:not(.col-estado) { color: var(--gris); text-dec
 .imp-parte { font-weight: 700; font-size: 1rem; margin: 12px 0 6px; padding: 4px 8px; background: var(--celeste-claro); border-left: 4px solid var(--celeste); }
 .imp-ficha-datos .imp-seccion { font-weight: 700; margin-top: 6px; border-bottom: 1px solid var(--borde); }
 .estado-partes .parte-nada { color: var(--gris); }
+
+/* R-010: mapa de las piletas de salado */
+.mapa-piletas { margin: 10px 0 4px; }
+.mapa-resumen { font-size: 1.05rem; font-weight: 700; margin: 4px 0; }
+.mapa-ayuda .ref { display: inline-block; padding: 1px 8px; border-radius: 6px; margin-left: 4px; border: 1px solid var(--borde); }
+.pileta { margin-bottom: 14px; }
+.pileta h3 { margin: 8px 0 6px; }
+.pileta-grilla { display: grid; gap: 8px; }
+.casillero { border: 2px solid var(--negro); border-radius: 8px; padding: 4px; background: #fff; }
+.casillero-num { font-weight: 800; text-align: center; font-size: 0.9rem; }
+.casillero-lugares { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+.lugar { min-height: 58px; border-radius: 6px; border: 1px solid var(--borde); padding: 3px; font-size: 0.8rem; line-height: 1.15; cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; overflow: hidden; }
+.lugar b { font-size: 0.8rem; word-break: break-word; }
+.lugar small { font-size: 0.72rem; }
+.libre, .ref.libre { background: var(--gris-claro); color: var(--gris); }
+.ocupado, .ref.ocupado { background: var(--celeste-claro); border-color: var(--celeste); }
+.sale-hoy, .ref.sale-hoy { background: #FFE0B2; border-color: #E65100; }
+.tarde, .ref.tarde { background: var(--rojo-claro); border-color: var(--rojo); color: var(--rojo); }
+.r-sale { color: #E65100; }
+.r-tarde { color: var(--rojo); }
+.mapa-hoy { margin: 14px 0 4px; }
+@media (max-width: 700px) { .pileta-grilla { grid-template-columns: repeat(2, 1fr) !important; } }

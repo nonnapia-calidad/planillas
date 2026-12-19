@@ -14,10 +14,10 @@ var HOJAS = {
 var CABECERAS = {
   Config_Planillas: ['ID', 'Código', 'Nombre', 'Sector', 'Forma', 'Lista base', 'Etiqueta ítem',
     'Hoja de registros', 'Revisión', 'FR', 'FV', 'Elaboró', 'Revisó', 'Aprobó', 'Estado', 'Orden',
-    'Edición compartida', 'Nombre del detalle', 'Nombre de la lista', 'Imprimir como ficha', 'Firmas al imprimir'],
+    'Edición compartida', 'Nombre del detalle', 'Nombre de la lista', 'Imprimir como ficha', 'Firmas al imprimir', 'Grupo', 'Pestaña'],
   Config_Campos: ['ID planilla', 'ID campo', 'Etiqueta', 'Tipo', 'Lista o valores', 'Obligatorio',
     'Suma total', 'Mínimo', 'Máximo', 'Decimales', 'Alerta si', 'Valor inicial', 'Nivel', 'Orden', 'Activo',
-    'Mostrar si', 'Firma posterior', 'Viene de'],
+    'Mostrar si', 'Firma posterior', 'Viene de', 'Sección'],
   Listas: ['Lista', 'ID', 'Nombre', 'Activo', 'Orden'],
   Usuarios: ['ID', 'Nombre', 'Rol', 'Email', 'Activo', 'PIN (protegido)', 'Creado el', 'Modificado el', 'Sectores'],
   Dispositivos: ['Email', 'Sector', 'Descripción', 'Activo', 'Creado el'],
@@ -159,7 +159,9 @@ function config_() {
       nombreDetalle: texto_(p['Nombre del detalle']) || 'Detalle', nombreLista: texto_(p['Nombre de la lista']) || 'Lista del día',
       // Impresión como ficha (ej. CA-001): cada registro en un bloque, el detalle con columna "Firma" y líneas de firma al pie.
       ficha: esSi_(p['Imprimir como ficha']),
-      firmasImprimir: texto_(p['Firmas al imprimir']).split(',').map(function (s) { return s.trim(); }).filter(String)
+      firmasImprimir: texto_(p['Firmas al imprimir']).split(',').map(function (s) { return s.trim(); }).filter(String),
+      // Grupo: varias planillas que se muestran en una sola tarjeta, cada una en su pestaña (ej. POES: Pre-op, Op y Post-op).
+      grupo: texto_(p['Grupo']), pestana: texto_(p['Pestaña'])
     };
   }).filter(function (p) { return p.id; });
   planillas.sort(function (a, b) { return a.orden - b.orden; });
@@ -174,7 +176,8 @@ function config_() {
       nivel: nivelCampo_(c['Nivel']),
       orden: Number(c['Orden']) || 999, activo: esSi_(c['Activo']),
       mostrarSi: condicion_(c['Mostrar si']), firmaPosterior: esSi_(c['Firma posterior']),
-      vieneDe: texto_(c['Viene de'])
+      vieneDe: texto_(c['Viene de']),
+      seccion: texto_(c['Sección']) // título que agrupa campos en las listas de control (ej. "Equipo", "Infraestructura")
     };
   }).filter(function (c) { return c.planilla && c.id; });
   campos.sort(function (a, b) { return a.orden - b.orden; });

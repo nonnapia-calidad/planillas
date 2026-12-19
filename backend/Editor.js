@@ -15,7 +15,7 @@ var TIPOS_CAMPO = [
   { id: 'neg_pos', nombre: 'Negativo / Positivo' }
 ];
 
-var NOMBRES_FORMA = { por_item: 'Una fila por ítem de una lista', filas: 'Registros libres' };
+var NOMBRES_FORMA = { por_item: 'Una fila por ítem de una lista', filas: 'Registros libres', control: 'Lista de control del día (un registro por día)' };
 
 /* ---------- Leer todo para el editor ---------- */
 
@@ -66,8 +66,11 @@ function accAdminGuardarPlanilla_(p) {
   if (!sector) throw errorUsuario_('Elegí o escribí el sector.');
   var actual = p.id ? filas.filter(function (f) { return texto_(f['ID']) === String(p.id); })[0] : null;
   if (p.id && !actual) throw errorUsuario_('No se encontró esa planilla.');
+  // Las planillas de un mismo grupo (ej. las pestañas de un POES) comparten el código.
+  var grupo = actual ? texto_(actual['Grupo']) : '';
   var repetida = filas.filter(function (f) {
-    return texto_(f['Código']).toLowerCase() === codigo.toLowerCase() && (!actual || f._fila !== actual._fila);
+    return texto_(f['Código']).toLowerCase() === codigo.toLowerCase() && (!actual || f._fila !== actual._fila) &&
+      !(grupo && texto_(f['Grupo']) === grupo);
   })[0];
   if (repetida) throw errorUsuario_('Ya hay una planilla con el código ' + codigo + '.');
 
@@ -89,6 +92,14 @@ function accAdminGuardarPlanilla_(p) {
       renombrarColumna_(texto_(actual['Hoja de registros']), texto_(actual['Etiqueta ítem']), datos['Etiqueta ítem']);
     }
     escribirCampos_(sh, mc, actual._fila, datos);
+    // El encabezado del papel (código, revisión, fechas y firmas) es el mismo para todas las pestañas del grupo.
+    if (grupo) {
+      var comun = {};
+      ['Código', 'Revisión', 'FR', 'FV', 'Elaboró', 'Revisó', 'Aprobó'].forEach(function (k) { comun[k] = datos[k]; });
+      filas.forEach(function (f) {
+        if (f._fila !== actual._fila && texto_(f['Grupo']) === grupo) escribirCampos_(sh, mc, f._fila, comun);
+      });
+    }
   } else {
     var id = idUnico_(slug_(codigo).toUpperCase() || 'P', filas.map(function (f) { return texto_(f['ID']); }));
     datos['ID'] = id;
@@ -175,7 +186,8 @@ function accAdminGuardarCampo_(p) {
     'Suma total': p.suma && tipo === 'numero' ? 'SÍ' : 'NO',
     'Mínimo': numeros['Mínimo'], 'Máximo': numeros['Máximo'], 'Decimales': numeros['Decimales'],
     'Alerta si': texto_(p.alertaSi), 'Valor inicial': p.valorInicial === 'operador' ? 'operador' : '',
-    'Mostrar si': mostrarSi, 'Firma posterior': p.firmaPosterior ? 'SÍ' : 'NO'
+    'Mostrar si': mostrarSi, 'Firma posterior': p.firmaPosterior ? 'SÍ' : 'NO',
+    'Sección': texto_(p.seccion).replace(/\s+/g, ' ').slice(0, 60)
   };
   if (actual) {
     var viejo = texto_(actual['Etiqueta']);

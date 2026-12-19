@@ -276,3 +276,25 @@ tr.anulada > th, tr.anulada > td:not(.col-estado) { color: var(--gris); text-dec
 .imp-ficha .imp-tabla td { height: 28px; }
 .imp-firmas { display: flex; justify-content: flex-end; gap: 40px; margin-top: 30px; font-size: 0.85rem; text-align: center; }
 .imp-firmas .imp-linea { width: 220px; border-bottom: 1px solid var(--negro); margin-bottom: 4px; }
+
+/* POES: tarjeta con varias partes, pestañas del grupo y lista de control del día */
+.estado-partes { display: flex; flex-wrap: wrap; gap: 2px 12px; }
+.estado-partes .parte-pendiente { color: #B45309; font-weight: 600; }
+.estado-partes .parte-ok { color: #2E7D32; }
+.papel-pestana { font-weight: 600; margin-top: 2px; }
+.pestanas-grupo { display: flex; gap: 6px; margin: 10px 0; flex-wrap: wrap; }
+.pestanas-grupo button { flex: 1 1 160px; padding: 12px 10px; font-size: 1rem; border: 2px solid var(--celeste); background: #fff; border-radius: 10px; cursor: pointer; }
+.pestanas-grupo button.activa { background: var(--celeste); color: #fff; font-weight: 700; }
+.pestanas-grupo .punto { color: #e65100; }
+.es-control .tabla-planilla thead, .es-control .tabla-planilla tfoot, .es-control .tabla-planilla tbody th.col-item { display: none; }
+.es-control .tabla-planilla, .es-control .tabla-planilla tbody { display: block; width: 100%; }
+.es-control .tabla-planilla tr { display: grid; grid-template-columns: minmax(180px, 1fr) minmax(200px, 1.3fr); gap: 6px 14px; align-items: center; padding: 6px 4px; border: 0; }
+.es-control .tabla-planilla td { display: block; border: 0; padding: 0; min-width: 0; }
+.es-control .tabla-planilla td.ctl-etiqueta { font-weight: 600; padding: 6px 0; border-bottom: 1px dashed #ddd; }
+.es-control .tabla-planilla td.seccion-titulo { grid-column: 1 / -1; font-size: 1.1rem; font-weight: 700; background: var(--celeste-claro); padding: 6px 10px; border-radius: 6px; margin-top: 10px; }
+.es-control .tabla-planilla td.col-estado, .es-control .tabla-planilla td.sin-registro { grid-column: 1 / -1; text-align: right; padding-top: 8px; }
+.es-control .tabla-planilla td.col-detalle { width: auto; }
+@media (max-width: 600px) { .es-control .tabla-planilla tr { grid-template-columns: 1fr; } }
+.imp-parte { font-weight: 700; font-size: 1rem; margin: 12px 0 6px; padding: 4px 8px; background: var(--celeste-claro); border-left: 4px solid var(--celeste); }
+.imp-ficha-datos .imp-seccion { font-weight: 700; margin-top: 6px; border-bottom: 1px solid var(--borde); }
+.estado-partes .parte-nada { color: var(--gris); }

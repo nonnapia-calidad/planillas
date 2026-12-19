@@ -4,10 +4,11 @@
  * Formas disponibles:
  *  - "por_item": una fila por cada ítem de una lista (ej. R-002, una fila por tambo).
  *  - "filas": registros libres; se agrega una fila cada vez que pasa algo (ej. R-003, cada insumo recibido).
+ *  - "control": lista de control del día; un solo registro por día con los ítems uno debajo del otro (ej. POES pre-operacional).
  */
 
 /** Formas de planilla que la app sabe mostrar. */
-var FORMAS = ['por_item', 'filas'];
+var FORMAS = ['por_item', 'filas', 'control'];
 
 /* ---------- Lista de planillas con su estado del día ---------- */
 
@@ -15,7 +16,7 @@ function accEstado_(p, ses) {
   var cfg = config_();
   var hoy = hoyClave_();
   var planillas = planillasVisibles_(cfg, ses).map(function (pl) {
-    return { id: pl.id, codigo: pl.codigo, nombre: pl.nombre, sector: pl.sector, forma: pl.forma, hoy: estadoDelDia_(cfg, pl, hoy) };
+    return { id: pl.id, codigo: pl.codigo, nombre: pl.nombre, sector: pl.sector, forma: pl.forma, grupo: pl.grupo, pestana: pl.pestana, hoy: estadoDelDia_(cfg, pl, hoy) };
   });
   var personas = [];
   if (ses.tipo === 'tablet') {
@@ -46,6 +47,9 @@ function estadoDelDia_(cfg, pl, clave) {
       cargados: cargados, total: total, pendiente: cargados === 0, completa: total > 0 && cargados >= total,
       texto: cargados === 0 ? 'Pendiente hoy' : cargados + ' de ' + total + ' cargados hoy'
     };
+  }
+  if (pl.forma === 'control') {
+    return { cargados: cargados, total: 1, pendiente: cargados === 0, completa: cargados > 0, texto: cargados === 0 ? 'Pendiente hoy' : 'Hecho hoy' };
   }
   // Registros libres: no hay un "pendiente", solo se informa cuántos hay.
   return {
@@ -138,7 +142,7 @@ function accAbrirPlanilla_(p, ses) {
       id: pl.id, codigo: pl.codigo, nombre: pl.nombre, sector: pl.sector, forma: pl.forma,
       etiquetaItem: pl.etiquetaItem, revision: pl.revision, fr: pl.fr, fv: pl.fv,
       elaboro: pl.elaboro, reviso: pl.reviso, aprobo: pl.aprobo, compartida: pl.compartida,
-      nombreDetalle: pl.nombreDetalle
+      nombreDetalle: pl.nombreDetalle, grupo: pl.grupo, pestana: pl.pestana
     },
     fecha: clave, hoy: hoyClave_(), operador: op.nombre,
     campos: todosLosCampos, items: items, filas: filas, calculados: calculados,
@@ -263,6 +267,14 @@ function accGuardarPlanilla_(p, ses) {
                 '. Recargá la planilla para verlo.', 'CONFLICTO');
             }
             porItem[item.toLowerCase()] = { valores: [] };
+          }
+          if (pl.forma === 'control') {
+            // Lista de control: un solo registro por día (si dos tablets la completan a la vez, el segundo tiene que recargar).
+            var hecha = existentes.filter(function (e) { return texto_(e.valores[mc.mapa['Estado']]) !== 'Anulado'; })[0];
+            if (hecha || nuevas.length) {
+              throw errorUsuario_('Esta lista ya fue completada ese día' + (hecha ? ' por ' + texto_(hecha.valores[mc.mapa['Creado por']]) : '') +
+                '. Recargá la planilla para verla.', 'CONFLICTO');
+            }
           }
           nuevas.push({ item: item, limpio: limpio, nombreFila: nombreFila, det: det, id: generarId_() });
         }
@@ -663,7 +675,7 @@ function campoParaCliente_(cfg, c, usados) {
   return {
     id: c.id, etiqueta: c.etiqueta, tipo: c.tipo, opciones: opciones, obligatorio: c.obligatorio, grupo: c.grupo,
     suma: c.suma, min: c.min, max: c.max, decimales: c.decimales, alertaSi: c.alertaSi,
-    valorInicial: c.valorInicial, nivel: c.nivel, mostrarSi: c.mostrarSi, firmaPosterior: c.firmaPosterior, vieneDe: c.vieneDe,
+    valorInicial: c.valorInicial, nivel: c.nivel, mostrarSi: c.mostrarSi, firmaPosterior: c.firmaPosterior, vieneDe: c.vieneDe, seccion: c.seccion,
     fijas: c.tipo === 'lista' && !cfg.listas[c.lista] // opciones escritas en el campo (ej. "Bueno, Malo"), no una lista
   };
 }
@@ -704,7 +716,7 @@ function puedeEditar_(f, ctx) {
 
 /** Anular un registro libre: quien lo cargó (el mismo día) o un administrador, con el día abierto. */
 function puedeAnular_(f, ctx) {
-  if (ctx.pl.forma !== 'filas' || f.estado === 'Anulado' || !ctx.abierto) return false;
+  if (ctx.pl.forma === 'por_item' || f.estado === 'Anulado' || !ctx.abierto) return false;
   if (esAdmin_(ctx.op, ctx.ses)) return true;
   return ctx.esHoy && f.creadoPor === ctx.op.nombre;
 }

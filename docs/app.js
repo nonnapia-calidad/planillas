@@ -229,9 +229,16 @@ function pintarInicio() {
   E.planilla = null; E.sucio = false;
   pintarEncabezado();
   var grupos = {}, orden = [];
+  var yaGrupo = {};
   E.info.planillas.forEach(function (p) {
     if (!grupos[p.sector]) { grupos[p.sector] = []; orden.push(p.sector); }
-    grupos[p.sector].push(p);
+    // Las planillas de un grupo (ej. POES: Pre-op, Op y Post-op) van en una sola tarjeta.
+    if (p.grupo) {
+      if (yaGrupo[p.grupo]) return;
+      yaGrupo[p.grupo] = true;
+      p = { grupo: p.grupo, partes: hermanas(p) };
+    }
+    grupos[p.sector || p.partes[0].sector].push(p);
   });
   var html = orden.map(function (s) {
     return '<h3 class="sector">' + esc(s) + '</h3><div class="lista-planillas">' + grupos[s].map(tarjetaPlanilla).join('') + '</div>';
@@ -243,7 +250,27 @@ function pintarInicio() {
     '</section>';
 }
 
+/** Las planillas del mismo grupo (las pestañas de un POES), en orden. */
+function hermanas(p) {
+  return E.info.planillas.filter(function (x) { return p.grupo && x.grupo === p.grupo; });
+}
+
+function tarjetaGrupo(g) {
+  var partes = g.partes;
+  var pendientes = partes.filter(function (p) { return p.hoy.pendiente; }).length;
+  var clase = pendientes === partes.length ? 'pendiente' : (pendientes ? 'en-curso' : 'completa');
+  return '<button class="tarjeta-planilla ' + clase + '" data-accion="abrir" data-id="' + esc(partes[0].id) + '">' +
+    '<span class="codigo">' + esc(partes[0].codigo) + '</span>' +
+    '<span class="nombre">' + esc(g.grupo) + '</span>' +
+    '<span class="estado estado-partes">' + partes.map(function (p) {
+      var h = p.hoy;
+      return '<span class="' + (h.pendiente ? 'parte-pendiente' : (h.cargados ? 'parte-ok' : 'parte-nada')) + '">' + esc(p.pestana || p.nombre) + ': ' +
+        (h.pendiente ? '● pendiente' : (p.forma === 'control' ? '✓' : esc(h.texto.replace(' hoy', '')))) + '</span>';
+    }).join('') + '</span></button>';
+}
+
 function tarjetaPlanilla(p) {
+  if (p.partes) return tarjetaGrupo(p);
   var h = p.hoy;
   var clase = h.pendiente ? 'pendiente' : (h.completa ? 'completa' : (h.cargados ? 'en-curso' : 'sin-registros'));
   return '<button class="tarjeta-planilla ' + clase + '" data-accion="abrir" data-id="' + esc(p.id) + '">' +
@@ -386,7 +413,9 @@ function pintarPlanilla() {
   pintarEncabezado();
   var camposFila = camposDe('fila'), camposEnc = camposDe('encabezado');
   var cols = columnas();
-  var esLibre = pl.forma === 'filas';
+  var esControl = pl.forma === 'control';
+  var esLibre = pl.forma === 'filas' || esControl;
+  E.seccionPrevia = null;
   var porItem = {};
   d.filas.forEach(function (f) { porItem[f.item.toLowerCase()] = f; });
   var hayTotales = camposFila.some(function (c) { return c.suma; });
@@ -397,12 +426,14 @@ function pintarPlanilla() {
     filasHtml = d.filas.map(function (f, i) { return filaHtml({ nombre: 'Registro ' + (i + 1), corto: String(i + 1), activo: true }, f, camposFila); }).join('');
     // Si no hay nada cargado hoy, ya aparece una fila vacía para empezar.
     if (d.puedeCargar && !d.filas.some(function (f) { return f.estado !== 'Anulado'; })) filasHtml += filaNuevaHtml(camposFila);
+    else if (esControl && !d.filas.length) filasHtml = '<tr><td class="sin-registro">No se completó ese día.</td></tr>';
   } else {
     filasHtml = d.items.map(function (it) { return filaHtml(it, porItem[it.nombre.toLowerCase()], camposFila); }).join('');
   }
 
-  $app.innerHTML = '<section class="planilla">' +
+  $app.innerHTML = '<section class="planilla' + (esControl ? ' es-control' : '') + '">' +
     cabeceraPapel(pl) +
+    pestanasHtml(pl, d.fecha) +
     '<div class="barra-fecha"><label>Fecha <input type="date" id="fecha" value="' + esc(d.fecha) + '" max="' + esc(d.hoy) + '"></label>' +
     (d.fecha !== d.hoy ? '<span class="etiqueta-aviso">Estás viendo otro día' + (d.puedeCargar ? '' : ' (solo lectura)') + '</span>' : '') +
     '<span class="chico">Cargando como <b>' + esc(d.operador) + '</b></span>' +
@@ -422,7 +453,7 @@ function pintarPlanilla() {
       return c === 'detalle' ? '<td></td>' : '<td class="total" data-total="' + esc(c.id) + '"></td>';
     }).join('') + '<td></td></tr></tfoot>' : '') +
     '</table></div>' +
-    (esLibre && d.puedeCargar ? '<button class="boton secundario agregar-registro" data-accion="agregar-registro">+ Agregar registro</button>' : '') +
+    (esLibre && !esControl && d.puedeCargar ? '<button class="boton secundario agregar-registro" data-accion="agregar-registro">+ Agregar registro</button>' : '') +
     listaDelDiaHtml() +
     camposEnc.map(function (c) { return campoEncabezado(c); }).join('') +
     '<div class="barra-guardar"><button class="boton secundario" data-accion="volver">← Volver</button>' +
@@ -522,10 +553,32 @@ function firmar(b) {
   alCambiarControl({ target: input });
 }
 
+/** Después de guardar una lista de control de hoy, la tarjeta y la pestaña pasan a "hecho" sin recargar. */
+function marcarHecha(r) {
+  if (!E.info || r.fecha !== E.info.hoy || r.planilla.forma !== 'control') return;
+  var hecha = r.filas.some(function (f) { return f.estado !== 'Anulado'; });
+  E.info.planillas.forEach(function (p) {
+    if (p.id === r.planilla.id) { p.hoy.pendiente = !hecha; p.hoy.completa = hecha; p.hoy.cargados = hecha ? 1 : 0; p.hoy.texto = hecha ? 'Hecho hoy' : 'Pendiente hoy'; }
+  });
+}
+
+/** Pestañas de las planillas del mismo grupo (ej. Pre-operacional | Operacional | Post-operacional). */
+function pestanasHtml(pl, fecha) {
+  if (!pl.grupo || !E.info) return '';
+  var partes = hermanas(pl);
+  if (partes.length < 2) return '';
+  return '<div class="pestanas pestanas-grupo">' + partes.map(function (p) {
+    var actual = p.id === pl.id;
+    return '<button class="' + (actual ? 'activa' : '') + '" data-accion="pestana-grupo" data-id="' + esc(p.id) + '" data-fecha="' + esc(fecha) + '">' +
+      esc(p.pestana || p.nombre) + (fecha === E.info.hoy ? (p.hoy.pendiente ? ' <span class="punto">●</span>' : (p.hoy.cargados ? ' ✓' : '')) : '') + '</button>';
+  }).join('') + '</div>';
+}
+
 function cabeceraPapel(pl) {
   return '<div class="papel">' +
     '<div class="papel-logo"><img src="img/logo.png" alt="Nonna Pía"></div>' +
-    '<div class="papel-centro"><div class="chico">Sistema de Gestión de Calidad</div><div class="papel-nombre">' + esc(pl.nombre) + '</div></div>' +
+    '<div class="papel-centro"><div class="chico">Sistema de Gestión de ' + (/POES/i.test(pl.codigo) ? 'Inocuidad' : 'Calidad') + '</div><div class="papel-nombre">' + esc(pl.grupo || pl.nombre) + '</div>' +
+    (pl.pestana ? '<div class="papel-pestana">' + esc(pl.pestana) + '</div>' : '') + '</div>' +
     '<div class="papel-codigo"><div><b>' + esc(pl.codigo) + '</b></div><div>Revisión ' + esc(pl.revision) + '</div></div>' +
     '<div class="papel-fechas"><div>FR ' + esc(pl.fr) + '</div><div>FV ' + esc(pl.fv) + '</div></div>' +
     '</div>';
@@ -546,13 +599,29 @@ function filaHtml(item, fila, campos) {
     ' class="' + (fila ? 'guardada' : '') + (editable ? '' : ' bloqueada') + (anulada ? ' anulada' : '') + '">' +
     '<th class="col-item">' + esc(item.corto || item.nombre) + (item.activo ? '' : ' <small>(de baja)</small>') + '</th>' +
     columnas().map(function (c) {
+      return celdaControl(c) + celda(c);
+    }).join('') +
+    '<td class="col-estado">' + estado + '</td></tr>';
+  function celda(c) {
       if (c === 'detalle') return '<td class="col-detalle">' + detalleHtml(fila, editable && !anulada) + '</td>';
       if (c.vieneDe) return '<td>' + controlCalculado(c, fila ? fila.valores[c.id] : valorCalculado(c, item)) + '</td>';
       var valor = fila ? fila.valores[c.id] : valorInicial(c);
       if (c.firmaPosterior) return '<td>' + controlFirma(c, valor, !anulada && (editable || firmable)) + '</td>';
       return '<td>' + control(c, valor, !editable, !fila && valor !== '') + '</td>';
-    }).join('') +
-    '<td class="col-estado">' + estado + '</td></tr>';
+  }
+}
+
+/** En una lista de control (POES), antes de cada celda va el título de su sección (si cambia) y el nombre del campo. */
+function celdaControl(c) {
+  if (E.planilla.planilla.forma !== 'control') return '';
+  var html = '';
+  var seccion = c === 'detalle' ? E.seccionPrevia : (c.seccion || '');
+  if (seccion !== E.seccionPrevia) {
+    E.seccionPrevia = seccion;
+    if (seccion) html += '<td class="seccion-titulo">' + esc(seccion) + '</td>';
+  }
+  var etiqueta = c === 'detalle' ? E.planilla.planilla.nombreDetalle : c.etiqueta + (c.obligatorio || c.vieneDe ? '' : ' (opcional)');
+  return html + '<td class="ctl-etiqueta">' + esc(etiqueta) + '</td>';
 }
 
 /** Campo de firma: muestra quién firmó, o un botón para firmar con el nombre de quien puso su PIN. */
@@ -804,6 +873,7 @@ function guardar() {
   api('guardarPlanilla', { planillaId: d.planilla.id, fecha: d.fecha, filas: filas, encabezado: encabezado, lista: lista })
     .then(function (r) {
       E.planilla = r; E.sucio = false;
+      marcarHecha(r);
       pintarPlanilla();
       aviso('Guardado ✓', 'ok');
       if (r.alertas && r.alertas.length) {
@@ -828,6 +898,8 @@ function columnas() {
   if (!camposDe('detalle').length) return campos;
   // va justo antes del total que se calcula con él (ej. antes de "Litros totales"), o al final
   var pos = campos.map(function (c) { return (c.vieneDe || '').indexOf('detalle.') === 0; }).indexOf(true);
+  // en una lista de control (ej. vehículos lavados del POES de recibo), antes de las observaciones
+  if (E.planilla.planilla.forma === 'control') pos = campos.map(function (c) { return c.tipo === 'texto_largo'; }).indexOf(true);
   if (pos < 0) pos = campos.length;
   return campos.slice(0, pos).concat(['detalle'], campos.slice(pos));
 }
@@ -999,6 +1071,8 @@ function dialogoImprimir() {
     '<div class="dos-columnas"><label>Desde<input type="date" name="desde" required value="' + esc(d.fecha) + '" max="' + esc(d.hoy) + '"></label>' +
     '<label>Hasta<input type="date" name="hasta" required value="' + esc(d.fecha) + '" max="' + esc(d.hoy) + '"></label></div>' +
     '<p><button type="button" class="boton chico-b" data-m="mes">Todo este mes</button></p>' +
+    (partesGrupo(d.planilla).length > 1 ? '<label class="check"><input type="checkbox" name="todo" checked> Incluir todas las partes (' +
+      esc(partesGrupo(d.planilla).map(function (p) { return p.pestana || p.nombre; }).join(', ')) + ')</label>' : '') +
     '<p class="msj-error form-error"></p>' +
     '<div class="fila-botones"><button type="button" class="boton secundario" data-m="cancelar">Cancelar</button>' +
     '<button type="submit" class="boton principal">Ver</button></div></form>',
@@ -1010,11 +1084,23 @@ function dialogoImprimir() {
         ev.preventDefault();
         var boton = f.querySelector('[type="submit"]');
         boton.disabled = true; boton.textContent = 'Armando…';
-        api('verParaImprimir', { planillaId: d.planilla.id, desde: f.desde.value, hasta: f.hasta.value })
-          .then(function (r) { cerrarModal(); pintarImpresion(r); })
+        var ids = f.todo && f.todo.checked ? partesGrupo(d.planilla).map(function (p) { return p.id; }) : [d.planilla.id];
+        var resultados = [];
+        // una parte por vez (cada una es una planilla con su hoja)
+        ids.reduce(function (cadena, id) {
+          return cadena.then(function () {
+            return api('verParaImprimir', { planillaId: id, desde: f.desde.value, hasta: f.hasta.value }).then(function (r) { resultados.push(r); });
+          });
+        }, Promise.resolve())
+          .then(function () { cerrarModal(); pintarImpresion(resultados); })
           .catch(function (err) { boton.disabled = false; boton.textContent = 'Ver'; m.querySelector('.form-error').textContent = err.message; });
       };
     });
+}
+
+/** Partes del grupo de una planilla (ej. Pre-op, Op y Post-op de un POES); vacío si no está en un grupo. */
+function partesGrupo(pl) {
+  return pl.grupo && E.info ? hermanas(pl) : [];
 }
 
 function fechaCorta(clave) {
@@ -1029,7 +1115,8 @@ function valorImpreso(c, v) {
   return String(v);
 }
 
-function pintarImpresion(r) {
+/** Arma el contenido de cada día de una planilla: { 'aaaa-mm-dd': html }. */
+function cuerposPorDia(r) {
   var pl = r.planilla;
   var campos = function (nivel) { return r.campos.filter(function (c) { return c.nivel === nivel; }); };
   var cFila = campos('fila'), cEnc = campos('encabezado'), cDet = campos('detalle'), cLis = campos('lista');
@@ -1080,14 +1167,17 @@ function pintarImpresion(r) {
     // Impresión como ficha (ej. CA-001): cada registro en un bloque, el detalle con columna "Firma" y líneas de firma al pie
     if (pl.ficha) {
       tabla = dia.filas.filter(function (f) { return f.estado !== 'Anulado'; }).map(function (f) {
+        var seccion = '';
         return '<div class="imp-ficha">' +
           '<div class="imp-ficha-datos">' + cFila.map(function (c) {
-            return '<div' + (c.tipo === 'texto_largo' ? ' class="ancho"' : '') + '><b>' + esc(c.etiqueta) + ':</b> ' + esc(valorImpreso(c, f.valores[c.id])) + '</div>';
+            var titulo = '';
+            if ((c.seccion || '') !== seccion) { seccion = c.seccion || ''; if (seccion) titulo = '<div class="ancho imp-seccion">' + esc(seccion) + '</div>'; }
+            return titulo + '<div' + (c.tipo === 'texto_largo' ? ' class="ancho"' : '') + '><b>' + esc(c.etiqueta) + ':</b> ' + esc(valorImpreso(c, f.valores[c.id])) + '</div>';
           }).join('') + '</div>' +
           (cDet.length ? '<div class="imp-subtitulo">' + esc(pl.nombreDetalle) + '</div><table class="imp-tabla"><thead><tr><th>N°</th>' +
-            cDet.map(function (c) { return '<th>' + esc(c.etiqueta) + '</th>'; }).join('') + '<th class="imp-firma">Firma</th></tr></thead><tbody>' +
+            cDet.map(function (c) { return '<th>' + esc(c.etiqueta) + '</th>'; }).join('') + (pl.forma === 'control' ? '' : '<th class="imp-firma">Firma</th>') + '</tr></thead><tbody>' +
             f.detalle.map(function (l, j) {
-              return '<tr><td>' + (j + 1) + '</td>' + cDet.map(function (c) { return '<td>' + esc(valorImpreso(c, l[c.id])) + '</td>'; }).join('') + '<td></td></tr>';
+              return '<tr><td>' + (j + 1) + '</td>' + cDet.map(function (c) { return '<td>' + esc(valorImpreso(c, l[c.id])) + '</td>'; }).join('') + (pl.forma === 'control' ? '' : '<td></td>') + '</tr>';
             }).join('') + '</tbody></table>' : '') +
           ((pl.firmasImprimir || []).length ? '<div class="imp-firmas">' + pl.firmasImprimir.map(function (t) {
             return '<div><div class="imp-linea"></div>' + esc(t) + '</div>';
@@ -1102,18 +1192,36 @@ function pintarImpresion(r) {
           return '<tr>' + cLis.map(function (c) { return '<td>' + esc(valorImpreso(c, l[c.id])) + '</td>'; }).join('') + '</tr>';
         }).join('') + '</tbody></table>'
       : '';
-    return '<section class="imp-dia"><h3>Fecha: ' + esc(fechaLarga(dia.fecha)) + '</h3>' +
-      datosDia(encArriba, dia.encabezado) +
+    return datosDia(encArriba, dia.encabezado) +
       (lista ? '<div class="imp-subtitulo">' + esc(pl.nombreLista) + '</div>' + lista : '') +
-      tabla + datosDia(encAbajo, dia.encabezado) + '</section>';
+      tabla + datosDia(encAbajo, dia.encabezado);
+  });
+  var porDia = {};
+  r.dias.forEach(function (dia, i) { porDia[dia.fecha] = dias[i]; });
+  return porDia;
+}
+
+/** Vista para imprimir: una planilla, o varias partes de un grupo (POES) juntas día por día. */
+function pintarImpresion(rs) {
+  if (!Array.isArray(rs)) rs = [rs];
+  var r = rs[0], pl = r.planilla;
+  var hayFecha = {};
+  rs.forEach(function (x) { x.cuerpos = cuerposPorDia(x); Object.keys(x.cuerpos).forEach(function (k) { hayFecha[k] = true; }); });
+  var fechas = Object.keys(hayFecha).sort();
+  var dias = fechas.map(function (fecha) {
+    return '<section class="imp-dia"><h3>Fecha: ' + esc(fechaLarga(fecha)) + '</h3>' + rs.map(function (x) {
+      if (rs.length === 1) return x.cuerpos[fecha];
+      return '<div class="imp-parte">' + esc(x.planilla.pestana || x.planilla.nombre) + '</div>' + (x.cuerpos[fecha] || '<p class="chico">No se completó.</p>');
+    }).join('') + '</section>';
   }).join('');
+  var papel = rs.length > 1 ? { codigo: pl.codigo, revision: pl.revision, fr: pl.fr, fv: pl.fv, grupo: pl.grupo, nombre: pl.nombre } : pl;
 
   var rango = r.desde === r.hasta ? fechaCorta(r.desde) : 'del ' + fechaCorta(r.desde) + ' al ' + fechaCorta(r.hasta);
   $app.innerHTML = '<div class="barra-impresion no-imprimir">' +
     '<button class="boton secundario" data-accion="volver-planilla">← Volver a la planilla</button>' +
-    '<span>' + esc(pl.codigo) + ' · ' + esc(rango) + ' · ' + r.dias.length + ' día' + (r.dias.length === 1 ? '' : 's') + ' con registros</span>' +
+    '<span>' + esc(pl.codigo) + ' · ' + esc(rango) + ' · ' + fechas.length + ' día' + (fechas.length === 1 ? '' : 's') + ' con registros</span>' +
     '<button class="boton principal" data-accion="imprimir-ya">🖨 Imprimir / Guardar PDF</button></div>' +
-    '<table class="hoja-impresion"><thead><tr><td>' + cabeceraPapel(pl) + '</td></tr></thead>' +
+    '<table class="hoja-impresion"><thead><tr><td>' + cabeceraPapel(papel) + '</td></tr></thead>' +
     '<tfoot><tr><td><div class="imp-pie"><span>Redactó: ' + esc(pl.elaboro) + '</span><span>Revisó: ' + esc(pl.reviso) + '</span><span>Aprobó: ' + esc(pl.aprobo) + '</span></div>' +
     '<div class="imp-generado">Impreso desde la app el ' + esc(r.generado) + ' · ' + esc(rango) + '</div></td></tr></tfoot>' +
     '<tbody><tr><td>' + (dias || '<p class="imp-vacio">No hay registros cargados ' + esc(rango) + '.</p>') + '</td></tr></tbody></table>';
@@ -1398,6 +1506,8 @@ function formularioCampo(c) {
     E.config.listas.map(function (l) { return '<option value="' + esc(l.nombre) + '">'; }).join('') + '</datalist></label>' +
     '<label class="check"><input type="checkbox" name="valorInicial"' + (c['Valor inicial'] === 'operador' ? ' checked' : '') + '> Preseleccionar a la persona que está cargando (para listas de personas)</label>' +
     '<label class="check"><input type="checkbox" name="firmaPosterior"' + (SI(c['Firma posterior']) ? ' checked' : '') + '> Es una firma que se puede completar después (ej. Jefe de planta): firma quien pone su PIN</label></div>' +
+    (buscarPlanillaCfg(planillaId) && buscarPlanillaCfg(planillaId)['Forma'] === 'control'
+      ? '<label>Sección <span class="chico">(título que agrupa los ítems, ej. "Equipo", "Infraestructura", "Utensilios")</span><input name="seccion" value="' + esc(c['Sección']) + '"></label>' : '') +
     '<label>Obligatorio<select name="obligatorio"><option value="SÍ">Sí</option><option value="NO">No (opcional)</option><option value="UNO">Al menos uno de un grupo</option></select></label>' +
     '<label data-si-ob="UNO">Nombre del grupo <span class="chico">(poné el mismo nombre en los campos que se alternan, ej. "análisis" en pH y Acidez)</span><input name="grupo" value="' + esc(grupo) + '"></label>' +
     '<div data-si="numero"><div class="dos-columnas"><label>Mínimo<input name="min" inputmode="decimal" value="' + esc(c['Mínimo']) + '"></label>' +
@@ -1436,7 +1546,7 @@ function formularioCampo(c) {
           min: f.min.value, max: f.max.value, decimales: f.decimales.value, suma: f.suma.checked, alertaSi: f.alertaSi.value,
           valorInicial: f.valorInicial.checked ? 'operador' : '', firmaPosterior: f.firmaPosterior.checked,
           mostrarSi: f.condCampo.value ? f.condCampo.value + ' = ' + f.condValor.value.trim() : '',
-          nivel: f.nivel ? f.nivel.value : ''
+          nivel: f.nivel ? f.nivel.value : '', seccion: f.seccion ? f.seccion.value : ''
         }, m);
       };
     });
@@ -1527,6 +1637,10 @@ var ACCIONES = {
   volver: function () { salirDePlanilla(pintarInicio); },
   menu: abrirMenu,
   abrir: function (b) { abrirPlanilla(b.getAttribute('data-id'), E.info.hoy); },
+  'pestana-grupo': function (b) {
+    if (b.classList.contains('activa')) return;
+    salirDePlanilla(function () { abrirPlanilla(b.getAttribute('data-id'), b.getAttribute('data-fecha')); });
+  },
   guardar: guardar,
   'agregar-registro': agregarRegistro,
   imprimir: dialogoImprimir,

@@ -143,7 +143,7 @@ function momentoTexto_(v) {
 
 function config_() {
   var cache = CacheService.getScriptCache();
-  var guardado = cache.get('config');
+  var guardado = leerCacheGrande_(cache, 'config');
   if (guardado) return JSON.parse(guardado);
 
   var planillas = leerTabla_(HOJAS.PLANILLAS).map(function (p) {
@@ -193,7 +193,7 @@ function config_() {
   Object.keys(listas).forEach(function (k) { listas[k].sort(function (a, b) { return a.orden - b.orden; }); });
 
   var cfg = { planillas: planillas, campos: campos, listas: listas };
-  cache.put('config', JSON.stringify(cfg), AJUSTES.MINUTOS_CACHE_CONFIG * 60);
+  guardarCacheGrande_(cache, 'config', JSON.stringify(cfg), AJUSTES.MINUTOS_CACHE_CONFIG * 60);
   return cfg;
 }
 
@@ -246,7 +246,39 @@ function dispositivos_() {
 
 /** Hay que llamarla cada vez que la app cambia la configuración, usuarios o tablets. */
 function borrarCache_() {
-  CacheService.getScriptCache().removeAll(['config', 'usuarios', 'dispositivos']);
+  CacheService.getScriptCache().removeAll(['config', 'config_partes', 'usuarios', 'dispositivos']);
+}
+
+/*
+ * La memoria rápida de Google guarda hasta 100 KB por dato. La configuración (con todos los POES) es más grande,
+ * así que se guarda en partes: "config_partes" dice cuántas hay y cada una va en "config_0", "config_1", …
+ */
+var TAMANO_PARTE_CACHE = 90000;
+
+function guardarCacheGrande_(cache, clave, texto, segundos) {
+  try {
+    var partes = {};
+    var n = Math.ceil(texto.length / TAMANO_PARTE_CACHE);
+    for (var i = 0; i < n; i++) partes[clave + '_' + i] = texto.slice(i * TAMANO_PARTE_CACHE, (i + 1) * TAMANO_PARTE_CACHE);
+    cache.putAll(partes, segundos);
+    cache.put(clave + '_partes', String(n), segundos); // al final: si algo falló antes, no queda a medias
+  } catch (e) {
+    // si no se puede guardar en la memoria rápida, la app sigue funcionando (solo lee el Sheet cada vez)
+  }
+}
+
+function leerCacheGrande_(cache, clave) {
+  var n = Number(cache.get(clave + '_partes') || 0);
+  if (!n) return null;
+  var claves = [];
+  for (var i = 0; i < n; i++) claves.push(clave + '_' + i);
+  var partes = cache.getAll(claves);
+  var texto = '';
+  for (var j = 0; j < n; j++) {
+    if (partes[claves[j]] === undefined || partes[claves[j]] === null) return null; // se venció una parte: se vuelve a leer
+    texto += partes[claves[j]];
+  }
+  return texto;
 }
 
 /** Por si un administrador edita el Sheet a mano y quiere ver el cambio enseguida. */

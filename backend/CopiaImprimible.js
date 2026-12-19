@@ -16,7 +16,29 @@ function copiasImprimiblesMensuales() {
   var hoy = claveADate_(hoyClave_());
   var anterior = new Date(hoy.getFullYear(), hoy.getMonth() - 1, 1);
   var ultimo = new Date(hoy.getFullYear(), hoy.getMonth(), 0);
-  copiasImprimiblesDe_(fechaClave_(anterior), fechaClave_(ultimo));
+  var props = PropertiesService.getScriptProperties();
+  props.setProperty('COPIA_PDF_PENDIENTE', fechaClave_(anterior) + '|' + fechaClave_(ultimo));
+  seguirCopiasImprimibles();
+}
+
+/**
+ * Arma lo que falte del mes pendiente. Si se le acaba el tiempo, se vuelve a programar sola un minuto después
+ * y sigue con las planillas que no llegó a hacer (las que ya tienen su PDF no se rehacen).
+ */
+function seguirCopiasImprimibles() {
+  ScriptApp.getProjectTriggers().forEach(function (t) {
+    if (t.getHandlerFunction() === 'seguirCopiasImprimibles') ScriptApp.deleteTrigger(t);
+  });
+  var props = PropertiesService.getScriptProperties();
+  var pendiente = props.getProperty('COPIA_PDF_PENDIENTE');
+  if (!pendiente) return;
+  var rango = pendiente.split('|');
+  var r = copiasImprimiblesDe_(rango[0], rango[1], true);
+  if (r.salteadas.length) {
+    ScriptApp.newTrigger('seguirCopiasImprimibles').timeBased().after(60 * 1000).create();
+  } else {
+    props.deleteProperty('COPIA_PDF_PENDIENTE');
+  }
 }
 
 /** Para ejecutar a mano desde el editor: arma el mes en curso, desde el día 1 hasta hoy. */
@@ -25,7 +47,7 @@ function copiaImprimibleAhora() {
   return copiasImprimiblesDe_(hoy.slice(0, 8) + '01', hoy);
 }
 
-function copiasImprimiblesDe_(desde, hasta) {
+function copiasImprimiblesDe_(desde, hasta, soloFaltantes) {
   var inicio = Date.now();
   var cfg = config_();
   var mes = desde.slice(0, 7);
@@ -45,6 +67,7 @@ function copiasImprimiblesDe_(desde, hasta) {
   for (var i = 0; i < tandas.length; i++) {
     var partes = tandas[i];
     var nombre = partes[0].codigo + ' ' + (partes[0].grupo || partes[0].nombre) + ' - ' + mes;
+    if (soloFaltantes && carpeta.getFilesByName(nombre + '.pdf').hasNext()) continue; // ya se hizo en una vuelta anterior
     if ((Date.now() - inicio) / 60000 > MINUTOS_MAXIMOS_COPIA) { salteadas.push(nombre); continue; }
     var rs = partes.map(function (pl) { return datosImpresion_(cfg, pl, desde, hasta); });
     if (!rs.some(function (r) { return r.dias.length; })) continue; // sin nada cargado en el mes
@@ -57,7 +80,7 @@ function copiasImprimiblesDe_(desde, hasta) {
     hechas++;
   }
   Logger.log('Copias imprimibles de ' + mes + ': ' + hechas + ' PDF en la carpeta "' + carpeta.getName() + '".' +
-    (salteadas.length ? ' No llegó a armar (volver a ejecutar): ' + salteadas.join(', ') : ''));
+    (salteadas.length ? ' Faltan ' + salteadas.length + ': se siguen armando solas en un minuto.' : ''));
   return { mes: mes, hechas: hechas, salteadas: salteadas };
 }
 

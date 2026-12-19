@@ -17,13 +17,14 @@ function copiasImprimiblesMensuales() {
   var anterior = new Date(hoy.getFullYear(), hoy.getMonth() - 1, 1);
   var ultimo = new Date(hoy.getFullYear(), hoy.getMonth(), 0);
   var props = PropertiesService.getScriptProperties();
-  props.setProperty('COPIA_PDF_PENDIENTE', fechaClave_(anterior) + '|' + fechaClave_(ultimo));
+  // el tercer dato es la hora de inicio: los PDF hechos antes (ej. una prueba a mitad de mes) se rehacen con el mes completo
+  props.setProperty('COPIA_PDF_PENDIENTE', fechaClave_(anterior) + '|' + fechaClave_(ultimo) + '|' + new Date().toISOString());
   seguirCopiasImprimibles();
 }
 
 /**
  * Arma lo que falte del mes pendiente. Si se le acaba el tiempo, se vuelve a programar sola un minuto después
- * y sigue con las planillas que no llegó a hacer (las que ya tienen su PDF no se rehacen).
+ * y sigue con las planillas que no llegó a hacer (no rehace las que ya armó en esta misma tanda).
  */
 function seguirCopiasImprimibles() {
   ScriptApp.getProjectTriggers().forEach(function (t) {
@@ -33,7 +34,7 @@ function seguirCopiasImprimibles() {
   var pendiente = props.getProperty('COPIA_PDF_PENDIENTE');
   if (!pendiente) return;
   var rango = pendiente.split('|');
-  var r = copiasImprimiblesDe_(rango[0], rango[1], true);
+  var r = copiasImprimiblesDe_(rango[0], rango[1], rango[2] || new Date().toISOString());
   if (r.salteadas.length) {
     ScriptApp.newTrigger('seguirCopiasImprimibles').timeBased().after(60 * 1000).create();
   } else {
@@ -47,7 +48,8 @@ function copiaImprimibleAhora() {
   return copiasImprimiblesDe_(hoy.slice(0, 8) + '01', hoy);
 }
 
-function copiasImprimiblesDe_(desde, hasta, soloFaltantes) {
+/** hechosDesde (opcional): no rehace los PDF creados a partir de ese momento (son de esta misma tanda). */
+function copiasImprimiblesDe_(desde, hasta, hechosDesde) {
   var inicio = Date.now();
   var cfg = config_();
   var mes = desde.slice(0, 7);
@@ -67,7 +69,7 @@ function copiasImprimiblesDe_(desde, hasta, soloFaltantes) {
   for (var i = 0; i < tandas.length; i++) {
     var partes = tandas[i];
     var nombre = partes[0].codigo + ' ' + (partes[0].grupo || partes[0].nombre) + ' - ' + mes;
-    if (soloFaltantes && carpeta && driveBuscar_(nombre + '.pdf', carpeta.id).length) continue; // ya se hizo en una vuelta anterior
+    if (hechosDesde && carpeta && driveBuscar_(nombre + '.pdf', carpeta.id, null, hechosDesde).length) continue; // ya se hizo en una vuelta anterior
     if ((Date.now() - inicio) / 60000 > MINUTOS_MAXIMOS_COPIA) { salteadas.push(nombre); continue; }
     var rs = partes.map(function (pl) { return datosImpresion_(cfg, pl, desde, hasta); });
     if (!rs.some(function (r) { return r.dias.length; })) continue; // sin nada cargado en el mes
@@ -112,9 +114,9 @@ function carpetaDelMes_(mes, crear) {
 }
 
 /** Archivos (o carpetas) con ese nombre dentro de una carpeta, sin los de la papelera. */
-function driveBuscar_(nombre, carpetaId, tipo) {
+function driveBuscar_(nombre, carpetaId, tipo, creadoDesde) {
   var q = "name = '" + nombre.replace(/'/g, "\\'") + "' and '" + carpetaId + "' in parents and trashed = false" +
-    (tipo ? " and mimeType = '" + tipo + "'" : '');
+    (tipo ? " and mimeType = '" + tipo + "'" : '') + (creadoDesde ? " and createdTime >= '" + creadoDesde + "'" : '');
   return Drive.Files.list({ q: q, fields: 'files(id,name)', pageSize: 100 }).files || [];
 }
 

@@ -258,7 +258,9 @@ function hermanas(p) {
 function tarjetaGrupo(g) {
   var partes = g.partes;
   var pendientes = partes.filter(function (p) { return p.hoy.pendiente; }).length;
-  var clase = pendientes === partes.length ? 'pendiente' : (pendientes ? 'en-curso' : 'completa');
+  // naranja si falta cualquier parte que se hace todos los días; verde cuando están todas (las de registros libres no cuentan)
+  var diarias = partes.filter(function (p) { return p.forma !== 'filas'; }).length;
+  var clase = pendientes ? 'pendiente' : (diarias ? 'completa' : 'en-curso');
   return '<button class="tarjeta-planilla ' + clase + '" data-accion="abrir" data-id="' + esc(partes[0].id) + '">' +
     '<span class="codigo">' + esc(partes[0].codigo) + '</span>' +
     '<span class="nombre">' + esc(g.grupo) + '</span>' +

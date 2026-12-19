@@ -136,8 +136,14 @@ function cerrarDias_() {
 
 /** Programa el cierre de todas las noches (una sola vez). */
 function programarCierre_() {
-  var ya = ScriptApp.getProjectTriggers().some(function (t) { return t.getHandlerFunction() === 'cerrarDiasAnteriores'; });
-  if (ya) return;
-  ScriptApp.newTrigger('cerrarDiasAnteriores').timeBased().everyDays(1).atHour(0).nearMinute(15).create();
-  Logger.log('Cierre automático programado: todas las noches después de las 0 h.');
+  var hay = function (f) { return ScriptApp.getProjectTriggers().some(function (t) { return t.getHandlerFunction() === f; }); };
+  if (!hay('cerrarDiasAnteriores')) {
+    ScriptApp.newTrigger('cerrarDiasAnteriores').timeBased().everyDays(1).atHour(0).nearMinute(15).create();
+    Logger.log('Cierre automático programado: todas las noches después de las 0 h.');
+  }
+  // Copia imprimible en PDF: el día 1 de cada mes, de madrugada (después del cierre y la copia de seguridad)
+  if (!hay('copiasImprimiblesMensuales')) {
+    ScriptApp.newTrigger('copiasImprimiblesMensuales').timeBased().onMonthDay(1).atHour(3).create();
+    Logger.log('Copia imprimible mensual programada: el día 1 de cada mes.');
+  }
 }

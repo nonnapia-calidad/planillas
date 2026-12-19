@@ -13,7 +13,11 @@ function accVerParaImprimir_(p, ses) {
   if (desde > hasta) { var x = desde; desde = hasta; hasta = x; }
   var dias = Math.round((claveADate_(hasta) - claveADate_(desde)) / 86400000) + 1;
   if (dias > MAX_DIAS_IMPRESION) throw errorUsuario_('Elegí como máximo ' + MAX_DIAS_IMPRESION + ' días por vez.');
+  return datosImpresion_(cfg, pl, desde, hasta);
+}
 
+/** Lo cargado en una planilla entre dos fechas, día por día (lo usan la vista para imprimir y la copia mensual en PDF). */
+function datosImpresion_(cfg, pl, desde, hasta) {
   var camposFila = camposDe_(cfg, pl.id, 'fila');
   var camposEnc = camposDe_(cfg, pl.id, 'encabezado');
   var camposDet = camposDe_(cfg, pl.id, 'detalle');

@@ -1,0 +1,266 @@
+/**
+ * COPIA IMPRIMIBLE MENSUAL (por si algún día la app no abre).
+ * El día 1 de cada mes, a la madrugada, guarda en el Drive un PDF por planilla con lo cargado el mes anterior,
+ * con el formato de la planilla de papel (encabezado, días y firmas al pie). Los POES van en un solo PDF
+ * con todas sus partes (Pre-op, Op y Post-op).
+ * Carpeta: "Planillas Nonna Pía - Copias imprimibles" > "2026-12" > "R-PA-PR-002 Recibo de leche por tambos - 2026-12.pdf"
+ * Para probarla o rehacer un mes desde el editor: copiaImprimibleAhora() (arma el mes en curso hasta hoy).
+ * Los registros siguen estando siempre en el Google Sheet: esto es solo una copia lista para imprimir.
+ */
+
+var LOGO_URL = 'https://nonnapia-calidad.github.io/planillas/img/logo.png';
+var MINUTOS_MAXIMOS_COPIA = 5; // Google corta las tareas a los 6 minutos
+
+/** La ejecuta sola el día 1 de cada mes: arma el mes anterior completo. */
+function copiasImprimiblesMensuales() {
+  var hoy = claveADate_(hoyClave_());
+  var anterior = new Date(hoy.getFullYear(), hoy.getMonth() - 1, 1);
+  var ultimo = new Date(hoy.getFullYear(), hoy.getMonth(), 0);
+  copiasImprimiblesDe_(fechaClave_(anterior), fechaClave_(ultimo));
+}
+
+/** Para ejecutar a mano desde el editor: arma el mes en curso, desde el día 1 hasta hoy. */
+function copiaImprimibleAhora() {
+  var hoy = hoyClave_();
+  return copiasImprimiblesDe_(hoy.slice(0, 8) + '01', hoy);
+}
+
+function copiasImprimiblesDe_(desde, hasta) {
+  var inicio = Date.now();
+  var cfg = config_();
+  var mes = desde.slice(0, 7);
+  var carpeta = carpetaDelMes_(mes);
+  var logo = logoEnLinea_();
+  var hechas = 0, salteadas = [];
+
+  // Una copia por planilla; las de un grupo (POES) van juntas.
+  var tandas = [], yaGrupo = {};
+  cfg.planillas.filter(function (pl) { return pl.activa && FORMAS.indexOf(pl.forma) >= 0; }).forEach(function (pl) {
+    if (!pl.grupo) { tandas.push([pl]); return; }
+    if (yaGrupo[pl.grupo]) return;
+    yaGrupo[pl.grupo] = true;
+    tandas.push(cfg.planillas.filter(function (x) { return x.activa && x.grupo === pl.grupo; }));
+  });
+
+  for (var i = 0; i < tandas.length; i++) {
+    var partes = tandas[i];
+    var nombre = partes[0].codigo + ' ' + (partes[0].grupo || partes[0].nombre) + ' - ' + mes;
+    if ((Date.now() - inicio) / 60000 > MINUTOS_MAXIMOS_COPIA) { salteadas.push(nombre); continue; }
+    var rs = partes.map(function (pl) { return datosImpresion_(cfg, pl, desde, hasta); });
+    if (!rs.some(function (r) { return r.dias.length; })) continue; // sin nada cargado en el mes
+    var html = documentoImprimible_(rs, logo);
+    var pdf = Utilities.newBlob(html, 'text/html', nombre + '.html').getAs('application/pdf').setName(nombre + '.pdf');
+    // si ya estaba (se volvió a armar el mes), se reemplaza
+    var viejos = carpeta.getFilesByName(nombre + '.pdf');
+    while (viejos.hasNext()) viejos.next().setTrashed(true);
+    carpeta.createFile(pdf);
+    hechas++;
+  }
+  Logger.log('Copias imprimibles de ' + mes + ': ' + hechas + ' PDF en la carpeta "' + carpeta.getName() + '".' +
+    (salteadas.length ? ' No llegó a armar (volver a ejecutar): ' + salteadas.join(', ') : ''));
+  return { mes: mes, hechas: hechas, salteadas: salteadas };
+}
+
+/** Carpeta del mes dentro de la carpeta de copias (se crean la primera vez). */
+function carpetaDelMes_(mes) {
+  var props = PropertiesService.getScriptProperties();
+  var raiz = null;
+  var id = props.getProperty('CARPETA_COPIAS_PDF');
+  if (id) {
+    try { raiz = DriveApp.getFolderById(id); if (raiz.isTrashed()) raiz = null; } catch (e) { raiz = null; }
+  }
+  if (!raiz) {
+    raiz = DriveApp.createFolder(AJUSTES.APP_NOMBRE + ' - Copias imprimibles');
+    props.setProperty('CARPETA_COPIAS_PDF', raiz.getId());
+  }
+  var hay = raiz.getFoldersByName(mes);
+  return hay.hasNext() ? hay.next() : raiz.createFolder(mes);
+}
+
+/** El logo como imagen dentro del PDF (si no se puede bajar, el PDF sale igual, sin logo). */
+function logoEnLinea_() {
+  try {
+    var r = UrlFetchApp.fetch(LOGO_URL, { muteHttpExceptions: true });
+    if (r.getResponseCode() !== 200) return '';
+    return 'data:image/png;base64,' + Utilities.base64Encode(r.getContent());
+  } catch (e) {
+    return '';
+  }
+}
+
+/* ---------- Armado del HTML (con tablas, que es lo que mejor convierte Google a PDF) ---------- */
+
+function escHtml_(v) {
+  return String(v === null || v === undefined ? '' : v).replace(/[&<>"']/g, function (c) {
+    return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+  });
+}
+
+var DIAS_SEMANA_ = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
+var MESES_ = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+
+function fechaLargaTexto_(clave) {
+  var d = claveADate_(clave);
+  return DIAS_SEMANA_[d.getDay()] + ', ' + d.getDate() + ' de ' + MESES_[d.getMonth()] + ' de ' + d.getFullYear();
+}
+
+function fechaCortaTexto_(clave) {
+  var p = String(clave || '').split('-');
+  return p.length === 3 ? p[2] + '/' + p[1] + '/' + p[0] : String(clave || '');
+}
+
+function valorParaPapel_(c, v) {
+  if (v === null || v === undefined || v === '') return '';
+  if (c.tipo === 'numero') return typeof v === 'number' ? String(v).replace('.', ',') : String(v);
+  if (c.tipo === 'fecha') return fechaCortaTexto_(v);
+  return String(v);
+}
+
+var ESTILO_PDF_ =
+  'body{font-family:Arial,sans-serif;font-size:9pt;color:#1C1C1B;margin:0}' +
+  'table{border-collapse:collapse}' +
+  '.papel{width:100%;border:1px solid #1C1C1B;margin-bottom:8px}' +
+  '.papel td{border:1px solid #1C1C1B;padding:4px 8px;vertical-align:middle}' +
+  '.papel .centro{text-align:center}.papel .nombre{font-size:13pt;font-weight:bold}.papel .chico{font-size:8pt}' +
+  '.dia{margin-bottom:12px;page-break-inside:avoid}.dia h3{font-size:10pt;margin:8px 0 4px}' +
+  '.parte{font-weight:bold;background:#DDF1FB;border-left:4px solid #009EE3;padding:3px 6px;margin:8px 0 4px}' +
+  '.sub{font-weight:bold;margin:6px 0 3px}' +
+  '.t{width:100%;margin-bottom:6px}.t th,.t td{border:1px solid #1C1C1B;padding:2px 4px;text-align:left;vertical-align:top;font-size:8pt}' +
+  '.t thead th{background:#DDF1FB}.anulada td{text-decoration:line-through;color:#6B6B6B}' +
+  '.datos td{padding:1px 12px 1px 0;font-size:8.5pt;vertical-align:top}' +
+  '.ficha{border:1px solid #1C1C1B;padding:6px 8px;margin-bottom:8px;page-break-inside:avoid}' +
+  '.seccion{font-weight:bold;border-bottom:1px solid #CFCFCF;padding-top:4px}' +
+  '.firmas{width:100%;margin-top:24px}.firmas td{text-align:center;font-size:8.5pt;padding:0 20px}' +
+  '.linea{border-top:1px solid #1C1C1B;padding-top:3px}' +
+  '.pie{width:100%;border:1px solid #1C1C1B;margin-top:10px}.pie td{padding:4px 8px;font-size:8.5pt}' +
+  '.gen{font-size:7.5pt;color:#6B6B6B;margin-top:3px}.nada{color:#6B6B6B;font-size:8.5pt}';
+
+/** Documento completo: encabezado del papel, cada día (con todas las partes si es un POES) y el pie con las firmas. */
+function documentoImprimible_(rs, logo) {
+  var pl = rs[0].planilla;
+  var hayFecha = {};
+  var cuerpos = rs.map(function (r) {
+    var c = cuerposDelDia_(r);
+    Object.keys(c).forEach(function (k) { hayFecha[k] = true; });
+    return c;
+  });
+  var fechas = Object.keys(hayFecha).sort();
+  var dias = fechas.map(function (fecha) {
+    return '<div class="dia"><h3>Fecha: ' + escHtml_(fechaLargaTexto_(fecha)) + '</h3>' + rs.map(function (r, i) {
+      if (rs.length === 1) return cuerpos[i][fecha];
+      return '<div class="parte">' + escHtml_(r.planilla.pestana || r.planilla.nombre) + '</div>' +
+        (cuerpos[i][fecha] || '<div class="nada">No se completó.</div>');
+    }).join('') + '</div>';
+  }).join('');
+  var r0 = rs[0];
+  var rango = 'del ' + fechaCortaTexto_(r0.desde) + ' al ' + fechaCortaTexto_(r0.hasta);
+  var sistema = /POES/i.test(pl.codigo) ? 'Inocuidad' : 'Calidad';
+  var nombre = rs.length > 1 ? (pl.grupo || pl.nombre) : (pl.grupo || pl.nombre);
+  var pestana = rs.length === 1 && pl.pestana ? '<div>' + escHtml_(pl.pestana) + '</div>' : '';
+  return '<html><head><meta charset="utf-8"><style>' + ESTILO_PDF_ + '</style></head><body>' +
+    '<table class="papel"><tr>' +
+    '<td style="width:110px">' + (logo ? '<img src="' + logo + '" style="width:100px">' : '<b>Nonna Pía</b>') + '</td>' +
+    '<td class="centro"><div class="chico">Sistema de Gestión de ' + sistema + '</div><div class="nombre">' + escHtml_(nombre) + '</div>' + pestana + '</td>' +
+    '<td style="width:130px;white-space:nowrap"><b>' + escHtml_(pl.codigo) + '</b><br>Revisión ' + escHtml_(pl.revision) + '</td>' +
+    '<td style="width:110px;white-space:nowrap">FR ' + escHtml_(pl.fr) + '<br>FV ' + escHtml_(pl.fv) + '</td></tr></table>' +
+    (dias || '<p class="nada">No hay registros cargados ' + escHtml_(rango) + '.</p>') +
+    '<table class="pie"><tr><td>Redactó: ' + escHtml_(pl.elaboro) + '</td><td>Revisó: ' + escHtml_(pl.reviso) + '</td><td>Aprobó: ' + escHtml_(pl.aprobo) + '</td></tr></table>' +
+    '<div class="gen">Copia mensual generada automáticamente por la app el ' + escHtml_(r0.generado) + ' · ' + escHtml_(rango) +
+    ' · Los registros originales están en el Google Sheet de la app.</div>' +
+    '</body></html>';
+}
+
+/** { 'aaaa-mm-dd': html } con lo cargado cada día en una planilla. */
+function cuerposDelDia_(r) {
+  var pl = r.planilla;
+  var campos = function (nivel) { return r.campos.filter(function (c) { return c.nivel === nivel; }); };
+  var cFila = campos('fila'), cEnc = campos('encabezado'), cDet = campos('detalle'), cLis = campos('lista');
+  var porItem = pl.forma === 'por_item';
+  var cols = cFila.slice();
+  if (cDet.length) {
+    var pos = cFila.map(function (c) { return (c.vieneDe || '').indexOf('detalle.') === 0; }).indexOf(true);
+    cols.splice(pos < 0 ? cols.length : pos, 0, 'detalle');
+  }
+  var hayTotales = cFila.some(function (c) { return c.suma; });
+  var datosDia = function (lista, enc) {
+    if (!lista.length) return '';
+    return '<table class="datos"><tr>' + lista.map(function (c) {
+      return '<td><b>' + escHtml_(c.etiqueta) + ':</b> ' + (enc ? escHtml_(valorParaPapel_(c, enc.valores[c.id])) : '') + '</td>';
+    }).join('') + '</tr></table>';
+  };
+  var encArriba = cEnc.filter(function (c) { return c.tipo !== 'texto_largo'; });
+  var encAbajo = cEnc.filter(function (c) { return c.tipo === 'texto_largo'; });
+  var cargo = function (f) {
+    return escHtml_(f.creadoPor) + ' ' + escHtml_(String(f.creadoEl || '').slice(-5)) +
+      (f.modificadoPor ? '<br>corrigió ' + escHtml_(f.modificadoPor) : '');
+  };
+
+  var resultado = {};
+  r.dias.forEach(function (dia) {
+    var cuerpo;
+    if (pl.ficha) {
+      // Una ficha por registro (ej. capacitación o lista de control del POES)
+      cuerpo = dia.filas.filter(function (f) { return f.estado !== 'Anulado'; }).map(function (f) {
+        var filas = [], fila = [], seccion = '';
+        var cerrarFila = function () { if (fila.length) { filas.push('<tr>' + fila.join('') + '</tr>'); fila = []; } };
+        cFila.forEach(function (c) {
+          if ((c.seccion || '') !== seccion) {
+            seccion = c.seccion || '';
+            cerrarFila();
+            if (seccion) filas.push('<tr><td colspan="3" class="seccion">' + escHtml_(seccion) + '</td></tr>');
+          }
+          var celda = '<td><b>' + escHtml_(c.etiqueta) + ':</b> ' + escHtml_(valorParaPapel_(c, f.valores[c.id])) + '</td>';
+          if (c.tipo === 'texto_largo') { cerrarFila(); filas.push('<tr><td colspan="3"><b>' + escHtml_(c.etiqueta) + ':</b> ' + escHtml_(valorParaPapel_(c, f.valores[c.id])) + '</td></tr>'); return; }
+          fila.push(celda);
+          if (fila.length === 3) cerrarFila();
+        });
+        cerrarFila();
+        var conFirma = pl.forma !== 'control';
+        return '<div class="ficha"><table class="datos" style="width:100%">' + filas.join('') + '</table>' +
+          (cDet.length ? '<div class="sub">' + escHtml_(pl.nombreDetalle) + '</div><table class="t"><thead><tr><th>N°</th>' +
+            cDet.map(function (c) { return '<th>' + escHtml_(c.etiqueta) + '</th>'; }).join('') + (conFirma ? '<th style="width:30%">Firma</th>' : '') + '</tr></thead><tbody>' +
+            f.detalle.map(function (l, j) {
+              return '<tr><td>' + (j + 1) + '</td>' + cDet.map(function (c) { return '<td>' + escHtml_(valorParaPapel_(c, l[c.id])) + '</td>'; }).join('') +
+                (conFirma ? '<td style="height:22px"></td>' : '') + '</tr>';
+            }).join('') + '</tbody></table>' : '') +
+          ((pl.firmasImprimir || []).length ? '<table class="firmas"><tr>' + pl.firmasImprimir.map(function (t) {
+            return '<td><div class="linea">' + escHtml_(t) + '</div></td>';
+          }).join('') + '</tr></table>' : '') +
+          '<div class="gen">Cargó ' + escHtml_(f.creadoPor) + ' ' + escHtml_(f.creadoEl) + (f.modificadoPor ? ' · corrigió ' + escHtml_(f.modificadoPor) : '') + '</div></div>';
+      }).join('') || '<div class="nada">Sin registros.</div>';
+    } else {
+      var totales = {};
+      var filasHtml = dia.filas.map(function (f, i) {
+        var anulada = f.estado === 'Anulado';
+        return '<tr' + (anulada ? ' class="anulada"' : '') + '><td>' + escHtml_(porItem ? f.item : String(i + 1)) + '</td>' +
+          cols.map(function (c) {
+            if (c === 'detalle') {
+              return '<td>' + f.detalle.map(function (l) {
+                return escHtml_(cDet.map(function (x) { return valorParaPapel_(x, l[x.id]); }).filter(String).join(': '));
+              }).join('<br>') + '</td>';
+            }
+            var v = f.valores[c.id];
+            if (c.suma && !anulada && typeof v === 'number') totales[c.id] = (totales[c.id] || 0) + v;
+            return '<td>' + escHtml_(valorParaPapel_(c, v)) + '</td>';
+          }).join('') +
+          '<td>' + (anulada ? '<b>ANULADO</b> ' : '') + cargo(f) + '</td></tr>';
+      }).join('');
+      cuerpo = dia.filas.length
+        ? '<table class="t"><thead><tr><th>' + escHtml_(porItem ? pl.etiquetaItem : 'N°') + '</th>' +
+          cols.map(function (c) { return '<th>' + escHtml_(c === 'detalle' ? pl.nombreDetalle : c.etiqueta) + '</th>'; }).join('') +
+          '<th>Cargó</th></tr></thead><tbody>' + filasHtml + '</tbody>' +
+          (hayTotales ? '<tfoot><tr><th>Total</th>' + cols.map(function (c) {
+            return '<td>' + (c !== 'detalle' && c.suma ? escHtml_(String(totales[c.id] || 0).replace('.', ',')) : '') + '</td>';
+          }).join('') + '<td></td></tr></tfoot>' : '') + '</table>'
+        : '<div class="nada">Sin registros.</div>';
+    }
+    var lista = cLis.length && dia.lista.length
+      ? '<div class="sub">' + escHtml_(pl.nombreLista) + '</div><table class="t"><thead><tr>' + cLis.map(function (c) { return '<th>' + escHtml_(c.etiqueta) + '</th>'; }).join('') +
+        '</tr></thead><tbody>' + dia.lista.map(function (l) {
+          return '<tr>' + cLis.map(function (c) { return '<td>' + escHtml_(valorParaPapel_(c, l[c.id])) + '</td>'; }).join('') + '</tr>';
+        }).join('') + '</tbody></table>'
+      : '';
+    resultado[dia.fecha] = datosDia(encArriba, dia.encabezado) + lista + cuerpo + datosDia(encAbajo, dia.encabezado);
+  });
+  return resultado;
+}

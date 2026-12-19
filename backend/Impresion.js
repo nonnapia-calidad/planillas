@@ -51,7 +51,7 @@ function accVerParaImprimir_(p, ses) {
       id: pl.id, codigo: pl.codigo, nombre: pl.nombre, sector: pl.sector, forma: pl.forma,
       etiquetaItem: pl.etiquetaItem, revision: pl.revision, fr: pl.fr, fv: pl.fv,
       elaboro: pl.elaboro, reviso: pl.reviso, aprobo: pl.aprobo,
-      nombreDetalle: pl.nombreDetalle, nombreLista: pl.nombreLista
+      nombreDetalle: pl.nombreDetalle, nombreLista: pl.nombreLista, ficha: pl.ficha, firmasImprimir: pl.firmasImprimir
     },
     desde: desde, hasta: hasta,
     campos: camposFila.concat(camposEnc, camposDet, camposLis).map(function (c) { return campoParaCliente_(cfg, c, []); }),

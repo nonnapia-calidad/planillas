@@ -14,7 +14,7 @@ var HOJAS = {
 var CABECERAS = {
   Config_Planillas: ['ID', 'Código', 'Nombre', 'Sector', 'Forma', 'Lista base', 'Etiqueta ítem',
     'Hoja de registros', 'Revisión', 'FR', 'FV', 'Elaboró', 'Revisó', 'Aprobó', 'Estado', 'Orden',
-    'Edición compartida', 'Nombre del detalle', 'Nombre de la lista'],
+    'Edición compartida', 'Nombre del detalle', 'Nombre de la lista', 'Imprimir como ficha', 'Firmas al imprimir'],
   Config_Campos: ['ID planilla', 'ID campo', 'Etiqueta', 'Tipo', 'Lista o valores', 'Obligatorio',
     'Suma total', 'Mínimo', 'Máximo', 'Decimales', 'Alerta si', 'Valor inicial', 'Nivel', 'Orden', 'Activo',
     'Mostrar si', 'Firma posterior', 'Viene de'],
@@ -156,7 +156,10 @@ function config_() {
       activa: esSi_(p['Estado']), orden: Number(p['Orden']) || 999,
       // Edición compartida: cualquiera del sector sigue completando las filas abiertas del día (ej. R-008, cada tina).
       compartida: esSi_(p['Edición compartida']),
-      nombreDetalle: texto_(p['Nombre del detalle']) || 'Detalle', nombreLista: texto_(p['Nombre de la lista']) || 'Lista del día'
+      nombreDetalle: texto_(p['Nombre del detalle']) || 'Detalle', nombreLista: texto_(p['Nombre de la lista']) || 'Lista del día',
+      // Impresión como ficha (ej. CA-001): cada registro en un bloque, el detalle con columna "Firma" y líneas de firma al pie.
+      ficha: esSi_(p['Imprimir como ficha']),
+      firmasImprimir: texto_(p['Firmas al imprimir']).split(',').map(function (s) { return s.trim(); }).filter(String)
     };
   }).filter(function (p) { return p.id; });
   planillas.sort(function (a, b) { return a.orden - b.orden; });

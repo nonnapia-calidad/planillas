@@ -1077,6 +1077,25 @@ function pintarImpresion(r) {
           return '<td>' + (c !== 'detalle' && c.suma ? esc(mostrarNumero(totales[c.id] || 0)) : '') + '</td>';
         }).join('') + '<td></td></tr></tfoot>' : '') + '</table>'
       : '<p class="chico">Sin registros.</p>';
+    // Impresión como ficha (ej. CA-001): cada registro en un bloque, el detalle con columna "Firma" y líneas de firma al pie
+    if (pl.ficha) {
+      tabla = dia.filas.filter(function (f) { return f.estado !== 'Anulado'; }).map(function (f) {
+        return '<div class="imp-ficha">' +
+          '<div class="imp-ficha-datos">' + cFila.map(function (c) {
+            return '<div' + (c.tipo === 'texto_largo' ? ' class="ancho"' : '') + '><b>' + esc(c.etiqueta) + ':</b> ' + esc(valorImpreso(c, f.valores[c.id])) + '</div>';
+          }).join('') + '</div>' +
+          (cDet.length ? '<div class="imp-subtitulo">' + esc(pl.nombreDetalle) + '</div><table class="imp-tabla"><thead><tr><th>N°</th>' +
+            cDet.map(function (c) { return '<th>' + esc(c.etiqueta) + '</th>'; }).join('') + '<th class="imp-firma">Firma</th></tr></thead><tbody>' +
+            f.detalle.map(function (l, j) {
+              return '<tr><td>' + (j + 1) + '</td>' + cDet.map(function (c) { return '<td>' + esc(valorImpreso(c, l[c.id])) + '</td>'; }).join('') + '<td></td></tr>';
+            }).join('') + '</tbody></table>' : '') +
+          ((pl.firmasImprimir || []).length ? '<div class="imp-firmas">' + pl.firmasImprimir.map(function (t) {
+            return '<div><div class="imp-linea"></div>' + esc(t) + '</div>';
+          }).join('') + '</div>' : '') +
+          '<div class="imp-generado">Cargó ' + esc(f.creadoPor) + ' ' + esc(f.creadoEl) + (f.modificadoPor ? ' · corrigió ' + esc(f.modificadoPor) : '') + '</div>' +
+          '</div>';
+      }).join('') || '<p class="chico">Sin registros.</p>';
+    }
     var lista = cLis.length && dia.lista.length
       ? '<table class="imp-tabla imp-lista"><thead><tr>' + cLis.map(function (c) { return '<th>' + esc(c.etiqueta) + '</th>'; }).join('') +
         '</tr></thead><tbody>' + dia.lista.map(function (l) {

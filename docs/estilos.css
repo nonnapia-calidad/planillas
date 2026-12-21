@@ -320,3 +320,12 @@ tr.anulada > th, tr.anulada > td:not(.col-estado) { color: var(--gris); text-dec
 .r-tarde { color: var(--rojo); }
 .mapa-hoy { margin: 14px 0 4px; }
 @media (max-width: 700px) { .pileta-grilla { grid-template-columns: repeat(2, 1fr) !important; } }
+
+/* Informe semanal a tamberos */
+.inf-paso { border: 1px solid var(--borde); border-radius: 10px; padding: 10px 14px; margin: 12px 0; background: #fff; }
+.inf-paso h3 { margin: 4px 0 8px; }
+.inf-fechas { display: flex; gap: 14px; flex-wrap: wrap; }
+.inf-fechas label { flex: 1; min-width: 160px; }
+.aviso-inf { background: #FFF4D6; border-radius: 8px; padding: 8px 12px; }
+.tabla-fun td, .tabla-fun th { padding: 5px 6px; font-size: 0.9rem; }
+.mensaje-ok { color: var(--verde); font-size: 1.05rem; }

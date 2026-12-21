@@ -4,7 +4,7 @@
  * (El uso completo sin internet se hace en una fase posterior.)
  * Al publicar cambios, subí el número de VERSION.
  */
-const VERSION = 'planillas-v12';
+const VERSION = 'planillas-v13';
 const ARCHIVOS = [
   './', 'index.html', 'estilos.css', 'app.js', 'config.js', 'manifest.webmanifest',
   'img/logo.png', 'img/icono-app-192.png', 'img/icono-app-512.png', 'img/favicon-32.png'

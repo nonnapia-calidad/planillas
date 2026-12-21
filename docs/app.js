@@ -1361,7 +1361,7 @@ function abrirAdmin(pestana) {
 function pintarAdmin(pestana) {
   pintarEncabezado();
   var a = E.admin;
-  var tabs = '<div class="pestanas">' + [['personas', '👥 Personas'], ['tablets', '📱 Tablets'], ['planillas', '📋 Planillas'], ['listas', '📝 Listas']]
+  var tabs = '<div class="pestanas">' + [['personas', '👥 Personas'], ['tablets', '📱 Tablets'], ['planillas', '📋 Planillas'], ['listas', '📝 Listas'], ['informes', '📄 Informe a tamberos']]
     .map(function (t) { return '<button class="' + (pestana === t[0] ? 'activa' : '') + '" data-accion="admin-tab" data-tab="' + t[0] + '">' + t[1] + '</button>'; }).join('') + '</div>';
   var cuerpo;
   if (pestana === 'planillas' || pestana === 'listas') {
@@ -1372,6 +1372,14 @@ function pintarAdmin(pestana) {
       return;
     }
     cuerpo = pestana === 'planillas' ? (E.editCampos ? htmlCampos(E.editCampos) : htmlPlanillas()) : htmlListas();
+  } else if (pestana === 'informes') {
+    if (!E.inf) {
+      $app.innerHTML = '<section class="admin"><h2>Administración</h2>' + tabs + '<div class="cargando"><div class="ruedita"></div>Cargando…</div></section>';
+      E.adminTab = pestana;
+      api('adminInformeTamberos').then(function (d) { E.inf = { datos: d, archivo: '', filas: null, resultado: null }; pintarAdmin(pestana); }).catch(manejarError);
+      return;
+    }
+    cuerpo = htmlInformes();
   } else if (pestana === 'personas') {
     cuerpo = '<p>Cada persona se identifica en las tablets con su nombre y su PIN. Los administradores además entran con su email de Google desde su PC o celular.</p>' +
       '<button class="boton principal" data-accion="persona-nueva">+ Nueva persona</button>' +
@@ -1400,6 +1408,93 @@ function pintarAdmin(pestana) {
   $app.innerHTML = '<section class="admin"><h2>Administración</h2>' + tabs + cuerpo +
     '<div class="fila-botones"><button class="boton secundario" data-accion="inicio">← Volver al inicio</button></div></section>';
   E.adminTab = pestana;
+}
+
+/* ================= Informe semanal a los tamberos ================= */
+
+function htmlInformes() {
+  var i = E.inf, d = i.datos;
+  var val = function (k, def) { return esc(i[k] !== undefined ? i[k] : def); };
+  if (i.resultado) return htmlResultadoInformes(i.resultado);
+  var avisos = '';
+  if (!d.tambos.length) avisos += '<p class="msj-error">En la lista Tambos no hay ninguno escrito como "N° - NOMBRE - PROPIETARIO" (ej. "1 - SAN LUIS - PÉREZ JUAN"). Corregilo en 📝 Listas.</p>';
+  if (d.sinNumero.length) avisos += '<p class="aviso-inf">Estos tambos no tienen número al principio y <b>no van a tener informe</b>: ' + esc(d.sinNumero.join(' · ')) + '. Se corrige en 📝 Listas → Tambos.</p>';
+  var eq = Object.keys(d.equivalencias);
+  var tablaFun = '';
+  if (i.filas) {
+    tablaFun = '<div class="tabla-envoltorio"><table class="tabla-admin tabla-fun"><thead><tr><th>N° en Funesil</th><th>Tambo</th><th>Grasa</th><th>Prot.</th><th>SNG</th>' +
+      '<th>Aguado</th><th>Inhib.</th><th>RCS</th><th>UFC</th></tr></thead><tbody>' + i.filas.map(function (f) {
+        return '<tr class="' + (f.tambo ? '' : 'inactivo') + '"><td>' + esc(f.numero) + (f.equivalencia ? ' → ' + esc(f.numeroTambo) : '') + '</td>' +
+          '<td>' + (f.tambo ? esc(f.tambo) : '⚠ No está en la lista de tambos: no lleva informe') + '</td>' +
+          [f.grasa, f.proteina, f.sng, f.aguado, f.inhibidores, f.rcs, f.ufc].map(function (v) { return '<td>' + esc(v) + '</td>'; }).join('') + '</tr>';
+      }).join('') + '</tbody></table></div>';
+  }
+  return '<p>Arma <b>un PDF por tambo</b> con los análisis del Ekomilk (R-014) de cada día, los inhibidores de la R-002 y los resultados de Funesil.</p>' + avisos +
+    '<div class="inf-paso"><h3>1. Resultados de Funesil</h3>' +
+    (i.archivo
+      ? '<p>📎 <b>' + esc(i.nombreArchivo) + '</b> <button class="boton chico-b" data-accion="inf-quitar">Quitar</button></p>' +
+        '<label>Fecha de muestreo <span class="chico">(la dice el PDF de Funesil)</span><input type="date" id="inf-muestreo" value="' + val('muestreo', '') + '" max="' + esc(d.fechaInforme) + '"></label>' + tablaFun
+      : '<label>Excel de Funesil (.xlsx)<input type="file" id="inf-excel" accept=".xlsx"></label>' +
+        '<p class="chico">Si esta semana no llegó Funesil, se puede armar igual: se usa el último resultado guardado (si es de la semana anterior o de esta).</p>') +
+    (eq.length ? '<p class="chico">Equivalencias (📝 Listas → Equivalencias Funesil): ' + eq.map(function (k) { return 'el ' + esc(k) + ' de Funesil es el ' + esc(d.equivalencias[k]); }).join(' · ') + '.</p>' : '') +
+    '</div>' +
+    '<div class="inf-paso"><h3>2. Fechas</h3><div class="inf-fechas">' +
+    '<label>Fecha del informe<input type="date" id="inf-fecha" value="' + val('fecha', d.fechaInforme) + '" max="' + esc(d.fechaInforme) + '"></label>' +
+    '<label>Desde<input type="date" id="inf-desde" value="' + val('desde', d.desde) + '" max="' + esc(d.fechaInforme) + '"></label>' +
+    '<label>Hasta<input type="date" id="inf-hasta" value="' + val('hasta', d.hasta) + '" max="' + esc(d.fechaInforme) + '"></label></div>' +
+    '<p class="chico">' + (d.ultimoInforme ? 'El último informe se armó con fecha ' + esc(fechaCorta(d.ultimoInforme)) + '. ' : '') +
+    'Entran los días del Ekomilk entre "Desde" y "Hasta".</p></div>' +
+    '<p class="msj-error" id="inf-error"></p>' +
+    '<button class="boton principal" data-accion="inf-armar">📄 Armar informes</button>';
+}
+
+function htmlResultadoInformes(r) {
+  return '<p class="mensaje-ok">✓ Se armaron <b>' + r.hechos.length + '</b> informes en la carpeta del Drive ' +
+    '<a href="' + esc(r.carpeta.url) + '" target="_blank" rel="noopener">' + esc(r.carpeta.nombre) + '</a>.</p>' +
+    '<div class="tabla-envoltorio"><table class="tabla-admin"><thead><tr><th>Tambo</th><th>Días con Ekomilk</th><th>Funesil</th><th></th></tr></thead><tbody>' +
+    r.hechos.map(function (h) {
+      return '<tr><td>' + esc(h.tambo) + '</td><td>' + h.dias + '</td><td>' + (h.funesil ? '✓' : '— sin resultado') + '</td>' +
+        '<td><a class="boton chico-b" href="' + esc(h.url) + '" target="_blank" rel="noopener">Ver PDF</a></td></tr>';
+    }).join('') + '</tbody></table></div>' +
+    (r.sinDatos.length ? '<p class="chico">Sin datos en esas fechas (no se armó informe): ' + esc(r.sinDatos.join(' · ')) + '.</p>' : '') +
+    '<button class="boton secundario" data-accion="inf-nuevo">Armar otro</button>';
+}
+
+function leerExcelFunesil(input) {
+  var archivo = input.files && input.files[0];
+  if (!archivo) return;
+  var lector = new FileReader();
+  lector.onload = function () {
+    var base64 = String(lector.result).split(',')[1] || '';
+    cargando('Leyendo el Excel…');
+    api('adminLeerFunesil', { archivo: base64 }).then(function (r) {
+      E.inf.archivo = base64; E.inf.nombreArchivo = archivo.name; E.inf.filas = r.filas;
+      pintarAdmin('informes');
+    }).catch(function (err) {
+      if (err.codigo === 'SESION' || err.codigo === 'DENEGADO' || err.codigo === 'PERMISO') return manejarError(err);
+      pintarAdmin('informes');
+      document.getElementById('inf-error').textContent = err.message;
+    });
+  };
+  lector.readAsDataURL(archivo);
+}
+
+function armarInformes(b) {
+  var i = E.inf, d = i.datos;
+  var datos = { fechaInforme: i.fecha || d.fechaInforme, desde: i.desde || d.desde, hasta: i.hasta || d.hasta };
+  var error = document.getElementById('inf-error');
+  if (i.archivo) {
+    if (!i.muestreo) { error.textContent = 'Poné la fecha de muestreo que dice el PDF de Funesil.'; return; }
+    datos.archivo = i.archivo; datos.fechaMuestreo = i.muestreo;
+  }
+  b.disabled = true; b.textContent = 'Armando los PDF… (puede tardar un minuto)';
+  api('adminArmarInformes', datos).then(function (r) {
+    i.resultado = r; pintarAdmin('informes'); aviso('Informes listos ✓', 'ok');
+  }).catch(function (err) {
+    if (err.codigo === 'SESION' || err.codigo === 'DENEGADO' || err.codigo === 'PERMISO') return manejarError(err);
+    b.disabled = false; b.textContent = '📄 Armar informes';
+    error.textContent = err.message;
+  });
 }
 
 function formularioPersona(u) {
@@ -1776,7 +1871,10 @@ var ACCIONES = {
   reabrir: reabrirDia,
   anular: anularRegistro,
   firmar: firmar,
-  admin: function () { E.config = null; E.editCampos = null; abrirAdmin('personas'); },
+  admin: function () { E.config = null; E.editCampos = null; E.inf = null; abrirAdmin('personas'); },
+  'inf-armar': armarInformes,
+  'inf-nuevo': function () { E.inf = null; pintarAdmin('informes'); },
+  'inf-quitar': function () { E.inf.archivo = ''; E.inf.filas = null; E.inf.nombreArchivo = ''; pintarAdmin('informes'); },
   'admin-tab': function (b) { E.editCampos = null; pintarAdmin(b.getAttribute('data-tab')); },
   'planilla-nueva': function () { formularioPlanilla(null); },
   'planilla-editar': function (b) { formularioPlanilla(buscarPlanillaCfg(b.getAttribute('data-id'))); },
@@ -1842,6 +1940,8 @@ function buscarTablet(b) { return E.admin.dispositivos.filter(function (t) { ret
 
 document.addEventListener('change', function (ev) {
   if (ev.target.id === 'lista-sel') { E.listaSel = ev.target.value; pintarAdmin('listas'); }
+  if (ev.target.id === 'inf-excel') leerExcelFunesil(ev.target);
+  if (/^inf-(desde|hasta|fecha|muestreo)$/.test(ev.target.id) && E.inf) E.inf[ev.target.id.slice(4)] = ev.target.value;
 });
 
 document.addEventListener('click', function (ev) {

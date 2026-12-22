@@ -221,11 +221,12 @@ function cargarInicio() {
   if (!E.sesion) return mostrarIngreso();
   cargando('Cargando planillas…');
   api('estado')
-    .then(function (d) { E.info = d; pintarInicio(); })
+    .then(function (d) { E.info = d; E.infoVieja = false; pintarInicio(); })
     .catch(manejarError);
 }
 
 function pintarInicio() {
+  if (!E.info || E.infoVieja) return cargarInicio(); // cambió la configuración: se vuelve a pedir
   E.planilla = null; E.sucio = false;
   pintarEncabezado();
   var grupos = {}, orden = [];
@@ -2139,7 +2140,8 @@ function enviarConfig(accion, datos, m, mensajeOk, antesDePintar) {
   var boton = m ? m.querySelector('[type="submit"]') : null;
   if (boton) { boton.disabled = true; boton.textContent = 'Guardando…'; }
   return api(accion, datos).then(function (c) {
-    E.config = c; E.info = null; cerrarModal(); if (antesDePintar) antesDePintar(); pintarAdmin(E.adminTab); aviso(mensajeOk || 'Guardado ✓', 'ok');
+    E.config = c; E.infoVieja = true; cerrarModal(); // el inicio pide los datos de nuevo al volver
+    if (antesDePintar) antesDePintar(); pintarAdmin(E.adminTab); aviso(mensajeOk || 'Guardado ✓', 'ok');
   }).catch(function (err) {
     if (boton) { boton.disabled = false; boton.textContent = 'Guardar'; }
     if (m) m.querySelector('.form-error').textContent = err.message; else manejarError(err);

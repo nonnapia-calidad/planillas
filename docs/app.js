@@ -768,6 +768,7 @@ function filaHtml(item, fila, campos) {
       if (c === 'detalle') return '<td class="col-detalle">' + detalleHtml(fila, editable && !anulada) + '</td>';
       if (c.vieneDe) return '<td>' + controlCalculado(c, fila ? fila.valores[c.id] : valorCalculado(c, item)) + '</td>';
       var valor = fila ? fila.valores[c.id] : valorInicial(c);
+      if (c.horaBoton && !d.corrigeHoras) return '<td>' + controlHora(c, valor, fila, editable && !anulada) + '</td>';
       if (c.firmaPosterior) return '<td>' + controlFirma(c, valor, !anulada && (editable || firmable)) + '</td>';
       return '<td>' + control(c, valor, !editable, !fila && valor !== '') + '</td>';
   }
@@ -791,6 +792,48 @@ function controlFirma(c, valor, puede) {
   var oculto = '<input type="hidden" class="ctl" data-campo="' + esc(c.id) + '" value="' + esc(valor) + '">';
   if (valor) return oculto + '<span class="firma">✍ ' + esc(valor) + '</span>';
   return oculto + (puede ? '<button type="button" class="boton chico-b" data-accion="firmar">✍ Firmar</button>' : '<span class="chico">Sin firmar</span>');
+}
+
+/** Hora que no se escribe: se marca con un botón y la pone el servidor. Una vez marcada solo la corrige un administrador. */
+function controlHora(c, valor, fila, puede) {
+  return '<input type="hidden" class="ctl" data-campo="' + esc(c.id) + '" value="' + esc(valor) + '">' +
+    (valor ? '<span class="hora-marcada">' + esc(valor) + '</span>'
+      : !puede ? '<span class="chico">—</span>'
+      : !fila ? '<span class="chico">Guardá primero para poder marcarla</span>'
+      : '<button type="button" class="boton chico-b marcar-hora" data-accion="marcar-hora">⏱ Marcar hora</button>');
+}
+
+function marcarHora(b) {
+  var td = b.closest('td'), tr = b.closest('tr[data-item]'), d = E.planilla;
+  var c = campoPorId(td.querySelector('.ctl').getAttribute('data-campo'));
+  var fila = d.filas.filter(function (f) { return f.id === tr.getAttribute('data-id'); })[0];
+  var primero = camposDe('fila')[0];
+  confirmar('¿Marcar AHORA "' + c.etiqueta + '" (' + primero.etiqueta + ' ' + mostrarNumero(fila.valores[primero.id]) + ')?\n\nQueda la hora de este momento y después no se puede cambiar.', '⏱ Sí, marcar', function () {
+    b.disabled = true; b.textContent = 'Marcando…';
+    api('marcarHora', { planillaId: d.planilla.id, fecha: d.fecha, id: fila.id, campo: c.id }).then(function (r) {
+      if (E.planilla !== d) return; // ya salió de esta planilla
+      if (!E.sucio) {
+        // se queda en el mismo lugar de la tabla
+        var y = window.scrollY, x = b.closest('.tabla-envoltorio').scrollLeft;
+        E.planilla = r; pintarPlanilla();
+        window.scrollTo(0, y);
+        var tabla = $app.querySelector('.tabla-planilla');
+        if (tabla) tabla.closest('.tabla-envoltorio').scrollLeft = x;
+      } else {
+        // hay cosas escritas sin guardar: se actualiza solo esta hora, sin perderlas
+        var nueva = r.filas.filter(function (f) { return f.id === fila.id; })[0];
+        if (nueva && String(tr.getAttribute('data-marca')) === String(r.marcada.marcaAnterior)) { tr.setAttribute('data-marca', nueva.marca); fila.marca = nueva.marca; }
+        fila.valores[c.id] = r.marcada.hora;
+        td.innerHTML = controlHora(c, r.marcada.hora, fila, false);
+      }
+      aviso(c.etiqueta + ': ' + r.marcada.hora + ' ✓', 'ok');
+    }).catch(function (err) {
+      b.disabled = false; b.textContent = '⏱ Marcar hora';
+      if (err.codigo === 'OPERADOR') return identificar(function () { marcarHora(b); });
+      if (err.codigo === 'SESION' || err.codigo === 'DENEGADO') return manejarError(err);
+      mensajeModal('No se pudo marcar', err.message, 'texto-error');
+    });
+  });
 }
 
 function valorInicial(c) {
@@ -905,13 +948,14 @@ function campoPorId(id) {
 function validarControl(el) {
   var c = campoPorId(el.getAttribute('data-campo'));
   if (!c) return;
-  el.classList.remove('invalido', 'fuera-rango');
+  el.classList.remove('invalido', 'fuera-rango', 'avisa');
   el.removeAttribute('title');
   if (c.tipo === 'numero') {
     var n = leerNumero(el.value, c.decimales);
     if (n.error) { el.classList.add('invalido'); el.title = n.error; }
     else if (!n.vacio && ((c.min !== null && n.valor < c.min) || (c.max !== null && n.valor > c.max))) {
       el.classList.add('fuera-rango');
+      if (c.avisaRango) el.classList.add('avisa');
       el.title = 'Fuera del rango esperado (' + (c.min !== null ? 'mín. ' + mostrarNumero(c.min) : '') +
         (c.min !== null && c.max !== null ? ' – ' : '') + (c.max !== null ? 'máx. ' + mostrarNumero(c.max) : '') + ')';
     }
@@ -1355,7 +1399,7 @@ function cuerposPorDia(r) {
           }
           var v = f.valores[c.id];
           if (c.suma && !anulada && typeof v === 'number') totales[c.id] = (totales[c.id] || 0) + v;
-          return '<td>' + esc(valorImpreso(c, v)) + '</td>';
+          return '<td' + (!anulada && c.avisaRango && typeof v === 'number' && ((c.min !== null && v < c.min) || (c.max !== null && v > c.max)) ? ' class="imp-fuera"' : '') + '>' + esc(valorImpreso(c, v)) + '</td>';
         }).join('') +
         '<td class="imp-cargo">' + (anulada ? '<b>ANULADO</b> ' : '') + esc(f.creadoPor) + ' ' + esc(String(f.creadoEl || '').slice(-5)) +
         (f.modificadoPor ? '<br><small>corrigió ' + esc(f.modificadoPor) + '</small>' : '') + '</td></tr>';
@@ -1860,6 +1904,8 @@ function htmlCampos(planillaId) {
       if (c['Mostrar si']) det.push('Solo si ' + c['Mostrar si']);
       if (SI(c['Firma posterior'])) det.push('Firma posterior');
       if (SI(c['Varios'])) det.push('Se puede elegir más de uno');
+      if (SI(c['Hora con botón'])) det.push('Se marca con botón');
+      if (SI(c['Avisar fuera de rango'])) det.push('Avisa fuera de rango');
       return '<tr class="' + (activo ? '' : 'inactivo') + '"><td class="acciones">' + flechas('campo-mover', c['ID campo'], i, campos.length) + '</td>' +
         '<td><b>' + esc(c['Etiqueta']) + '</b><br><small>ID: ' + esc(c['ID campo']) + '</small></td>' +
         '<td>' + esc(tipos[c['Tipo']] || c['Tipo']) + '</td><td>' + esc(c['Obligatorio'] || 'NO') + '</td>' +
@@ -1895,7 +1941,9 @@ function formularioCampo(c) {
     '<div data-si="numero"><div class="dos-columnas"><label>Mínimo<input name="min" inputmode="decimal" value="' + esc(c['Mínimo']) + '"></label>' +
     '<label>Máximo<input name="max" inputmode="decimal" value="' + esc(c['Máximo']) + '"></label>' +
     '<label>Decimales <span class="chico">(0 = entero)</span><input name="decimales" inputmode="numeric" value="' + esc(c['Decimales']) + '"></label></div>' +
-    '<label class="check"><input type="checkbox" name="suma"' + (SI(c['Suma total']) ? ' checked' : '') + '> Mostrar el total abajo</label></div>' +
+    '<label class="check"><input type="checkbox" name="suma"' + (SI(c['Suma total']) ? ' checked' : '') + '> Mostrar el total abajo</label>' +
+    '<label class="check"><input type="checkbox" name="avisaRango"' + (SI(c['Avisar fuera de rango']) ? ' checked' : '') + '> Avisar si está fuera del mínimo o máximo: se ve en rojo y manda email a los administradores (se puede guardar igual)</label></div>' +
+    '<div data-si="hora"><label class="check"><input type="checkbox" name="horaBoton"' + (SI(c['Hora con botón']) ? ' checked' : '') + '> La hora se marca con un botón y no se puede escribir (solo la corrige un administrador)</label></div>' +
     '<label>Alerta si el valor es <span class="chico">(ej. Positivo; manda email a los administradores)</span><input name="alertaSi" value="' + esc(c['Alerta si']) + '"></label>' +
     '<label>Mostrar solo si <span class="chico">(opcional: el campo se completa solo cuando otro tiene cierto valor)</span><div class="dos-columnas">' +
     '<select name="condCampo"><option value="">— siempre —</option>' + otros.map(function (o) {
@@ -1913,6 +1961,7 @@ function formularioCampo(c) {
       var ver = function () {
         m.querySelector('[data-si="lista"]').hidden = f.tipo.value !== 'lista';
         m.querySelector('[data-si="numero"]').hidden = f.tipo.value !== 'numero';
+        m.querySelector('[data-si="hora"]').hidden = f.tipo.value !== 'hora';
         m.querySelector('[data-si-ob="UNO"]').hidden = f.obligatorio.value !== 'UNO';
       };
       f.tipo.onchange = ver; f.obligatorio.onchange = ver; ver();
@@ -1926,7 +1975,7 @@ function formularioCampo(c) {
           planilla: planillaId, id: nuevo ? '' : c['ID campo'], etiqueta: f.etiqueta.value, tipo: f.tipo.value, lista: f.lista.value,
           obligatorio: f.obligatorio.value === 'UNO' ? 'Uno de: ' + f.grupo.value.trim() : f.obligatorio.value,
           min: f.min.value, max: f.max.value, decimales: f.decimales.value, suma: f.suma.checked, alertaSi: f.alertaSi.value,
-          valorInicial: f.valorInicial.checked ? 'operador' : '', firmaPosterior: f.firmaPosterior.checked, varios: f.varios.checked,
+          valorInicial: f.valorInicial.checked ? 'operador' : '', firmaPosterior: f.firmaPosterior.checked, varios: f.varios.checked, horaBoton: f.horaBoton.checked, avisaRango: f.avisaRango.checked,
           mostrarSi: f.condCampo.value ? f.condCampo.value + ' = ' + f.condValor.value.trim() : '',
           nivel: f.nivel ? f.nivel.value : '', seccion: f.seccion ? f.seccion.value : ''
         }, m);
@@ -2035,6 +2084,7 @@ var ACCIONES = {
   reabrir: reabrirDia,
   anular: anularRegistro,
   firmar: firmar,
+  'marcar-hora': marcarHora,
   admin: function () { E.config = null; E.editCampos = null; E.inf = null; E.sem = null; E.semFecha = ''; abrirAdmin('personas'); },
   'sem-mover': function (b) {
     var d = new Date(E.sem.desde + 'T12:00:00');

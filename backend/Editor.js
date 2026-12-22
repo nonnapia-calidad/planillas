@@ -189,6 +189,16 @@ function accAdminGuardarCampo_(p) {
     'Mostrar si': mostrarSi, 'Firma posterior': p.firmaPosterior ? 'SÍ' : 'NO',
     'Sección': texto_(p.seccion).replace(/\s+/g, ' ').slice(0, 60)
   };
+  if (p.horaBoton !== undefined) {
+    datos['Hora con botón'] = p.horaBoton && tipo === 'hora' && nivel === 'Fila' ? 'SÍ' : 'NO';
+    if (datos['Hora con botón'] === 'SÍ') datos['Obligatorio'] = 'NO'; // se marca después de guardar la fila
+  }
+  if (p.avisaRango !== undefined) {
+    datos['Avisar fuera de rango'] = p.avisaRango && tipo === 'numero' ? 'SÍ' : 'NO';
+    if (datos['Avisar fuera de rango'] === 'SÍ' && !numeros['Mínimo'] && !numeros['Máximo']) throw errorUsuario_('Para avisar fuera de rango, escribí el mínimo, el máximo o los dos.');
+  }
+  var minimo = numeroONull_(numeros['Mínimo']), maximo = numeroONull_(numeros['Máximo']);
+  if (minimo !== null && maximo !== null && minimo > maximo) throw errorUsuario_('El mínimo no puede ser mayor que el máximo.');
   if (p.varios !== undefined) datos['Varios'] = p.varios && tipo === 'lista' ? 'SÍ' : 'NO';
   if (actual) {
     var viejo = texto_(actual['Etiqueta']);

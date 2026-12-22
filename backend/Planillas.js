@@ -156,6 +156,7 @@ function accAbrirPlanilla_(p, ses) {
     enSalmuera: pl.vista === VISTA_MAPA_SALADO ? quesosEnSalmuera_(pl, camposFila, hoyClave_()) : null,
     // Producción general: la leche que entró ese día (sale sola de la R-001 / R-002) y el rendimiento del día
     produccion: pl.id === PLANILLA_PRODUCCION ? resumenDelDia_(cfg, clave, filas, encabezado) : null,
+    corrigeHoras: esAdmin_(op, ses), // las horas con botón solo las puede escribir un administrador
     puedeCargar: esHoy || (esAdmin_(op, ses) && abierto),
     cerrado: !abierto, reapertura: reapertura, puedeReabrir: !abierto && esAdmin_(op, ses)
   };
@@ -258,6 +259,7 @@ function accGuardarPlanilla_(p, ses) {
             limpio[c.id] = v === undefined ? '' : v;
           }
         });
+        controlarHoras_(camposFila, limpio, anteriores ? anteriores.valores : {}, op, ses, nombreFila);
         controlarFirmas_(camposFila, limpio, anteriores ? anteriores.valores : {}, op, ses, nombreFila);
         if (previa) {
           var puede = puedeEditar_(anteriores, ctx);
@@ -407,7 +409,10 @@ function accGuardarPlanilla_(p, ses) {
       var hayDatos = camposEnc.some(function (c) { return enc.limpio[c.id] !== ''; });
       if (enc.previa) {
         if (escribirCambios_(enc.sh, enc.mc, enc.previa, enc.anteriores, enc.limpio, camposEnc, op, ahora,
-          historial, pl, usuarioTexto, motivo)) guardadas++;
+          historial, pl, usuarioTexto, motivo)) {
+          guardadas++;
+          juntarAlertas_(camposEnc, enc.limpio, enc.anteriores.valores, 'Datos del día', alertas);
+        }
       } else if (hayDatos) {
         var filaE = new Array(enc.mc.ancho).fill('');
         filaE[enc.mc.mapa['ID']] = generarId_();
@@ -421,6 +426,7 @@ function accGuardarPlanilla_(p, ses) {
         enc.sh.getRange(fE, 1, 1, enc.mc.ancho).setValues([filaE]);
         enc.sh.getRange(fE, enc.mc.mapa['Fecha'] + 1).setNumberFormat('dd/MM/yyyy');
         guardadas++;
+        juntarAlertas_(camposEnc, enc.limpio, {}, 'Datos del día', alertas);
       }
     }
 
@@ -477,6 +483,57 @@ function comparable_(v) {
 }
 
 /* ---------- Firmas posteriores ---------- */
+
+/** Horas con botón: al guardar no se pueden escribir, cambiar ni borrar (solo un administrador). Se marcan con accMarcarHora_. */
+function controlarHoras_(campos, limpio, anteriores, op, ses, nombreFila) {
+  if (esAdmin_(op, ses)) return;
+  campos.forEach(function (c) {
+    if (c.horaBoton && comparable_(limpio[c.id]) !== comparable_(anteriores[c.id])) {
+      throw errorUsuario_(nombreFila + ': "' + c.etiqueta + '" se marca con el botón, no se puede escribir ni cambiar. Si está mal, avisale a un administrador.');
+    }
+  });
+}
+
+/** Marca una hora con el reloj del servidor en un registro de hoy ya guardado. Una vez marcada, solo la corrige un administrador. */
+function accMarcarHora_(p, ses) {
+  var cfg = config_();
+  var pl = planillaPermitida_(cfg, p.planillaId, ses);
+  var op = operador_(p, ses);
+  operarioDelSector_(pl, op, ses);
+  var clave = hoyClave_();
+  if (p.fecha && String(p.fecha) !== clave) throw errorUsuario_('Ya cambió el día: esa planilla está cerrada. Avisale a un administrador para completar la hora.');
+  var campos = camposDe_(cfg, pl.id, 'fila');
+  var c = campos.filter(function (x) { return x.id === String(p.campo) && x.horaBoton; })[0];
+  if (!c) throw errorUsuario_('Esa hora no se marca con botón. Recargá la planilla.');
+  var marcada;
+  var candado = LockService.getScriptLock();
+  if (!candado.tryLock(30000)) throw errorUsuario_('El sistema está ocupado guardando otra planilla. Esperá unos segundos y probá de nuevo.');
+  try {
+    var ahora = new Date(); // la hora la pone el servidor, no la tablet
+    var sh = hojaRegistros_(pl.hoja, etiquetasDe_(pl, campos));
+    var mc = asegurarColumnas_(sh, ['ID', 'Fecha'].concat(etiquetasDe_(pl, campos), COLS_AUDITORIA));
+    var previa = filasDeFecha_(sh, mc.mapa, clave).filter(function (e) { return texto_(e.valores[mc.mapa['ID']]) === String(p.id); })[0];
+    if (!previa) throw errorUsuario_('Ese registro ya no está en la planilla de hoy. Recargala.');
+    var ant = filaParaCliente_(previa, mc.mapa, pl, campos);
+    if (!puedeEditar_(ant, { op: op, ses: ses, esHoy: true, abierto: true, pl: pl })) throw errorUsuario_('No podés marcar la hora en este registro.');
+    if (!campoVisible_(c, ant.valores)) throw errorUsuario_('"' + c.etiqueta + '" no corresponde en este registro.');
+    if (comparable_(ant.valores[c.id]) !== '') throw errorUsuario_('"' + c.etiqueta + '" ya estaba marcada: ' + comparable_(ant.valores[c.id]) + '. Recargá la planilla para verla.', 'CONFLICTO');
+    var limpio = {};
+    campos.forEach(function (x) { limpio[x.id] = ant.valores[x.id]; });
+    limpio[c.id] = Utilities.formatDate(ahora, zona_(), 'HH:mm');
+    var historial = [];
+    escribirCambios_(sh, mc, previa, ant, limpio, campos, op, ahora, historial, pl, op.nombre + ' (' + ses.email + ')', 'Marcada con el botón');
+    var shH = hoja_(HOJAS.HISTORIAL);
+    shH.getRange(shH.getLastRow() + 1, 1, historial.length, historial[0].length).setValues(historial);
+    SpreadsheetApp.flush();
+    marcada = { id: ant.id, campo: c.id, hora: limpio[c.id], marcaAnterior: ant.marca };
+  } finally {
+    candado.releaseLock();
+  }
+  var datos = accAbrirPlanilla_({ planillaId: pl.id, fecha: clave, operador: p.operador }, ses);
+  datos.marcada = marcada;
+  return datos;
+}
 
 /** Un operario solo puede firmar con su propio nombre (el que se identificó con PIN). */
 function controlarFirmas_(campos, limpio, anteriores, op, ses, nombreFila) {
@@ -619,8 +676,24 @@ function leerNumero_(s, decimales) {
   return Number(s.replace(',', '.'));
 }
 
+/** Texto del rango de un campo: "entre 5,1 y 5,4", "mínimo 5,1" o "máximo 5,4". */
+function rangoTexto_(c) {
+  var n = function (x) { return String(x).replace('.', ','); };
+  return c.min !== null && c.max !== null ? 'entre ' + n(c.min) + ' y ' + n(c.max) : (c.min !== null ? 'mínimo ' + n(c.min) : 'máximo ' + n(c.max));
+}
+
+function fueraDeRango_(c, v) {
+  return !!c.avisaRango && typeof v === 'number' && ((c.min !== null && v < c.min) || (c.max !== null && v > c.max));
+}
+
 function juntarAlertas_(campos, nuevos, anteriores, nombreFila, alertas) {
   campos.forEach(function (c) {
+    if (fueraDeRango_(c, nuevos[c.id]) && comparable_(anteriores[c.id]) !== comparable_(nuevos[c.id])) {
+      // en registros sin nombre propio (ej. R-008) se aclara cuál es con los dos primeros datos: "N° de tina 3, Tipo de queso Sardo"
+      var cual = !/^Registro \d+$/.test(nombreFila) ? nombreFila : campos.slice(0, 2).map(function (x) { return x.etiqueta + ' ' + comparable_(nuevos[x.id]); }).join(', ');
+      var valor = comparable_(nuevos[c.id]).replace('.', ',');
+      alertas.push({ item: nombreFila, campo: c.etiqueta, valor: valor, texto: c.etiqueta + ' ' + valor + ' fuera de rango (' + rangoTexto_(c) + ') – ' + cual });
+    }
     if (!c.alertaSi) return;
     var v = comparable_(nuevos[c.id]);
     if (v.toLowerCase() !== c.alertaSi.toLowerCase()) return;
@@ -723,7 +796,7 @@ function campoParaCliente_(cfg, c, usados) {
   return {
     id: c.id, etiqueta: c.etiqueta, tipo: c.tipo, opciones: opciones, obligatorio: c.obligatorio, grupo: c.grupo,
     suma: c.suma, min: c.min, max: c.max, decimales: c.decimales, alertaSi: c.alertaSi,
-    valorInicial: c.valorInicial, nivel: c.nivel, mostrarSi: c.mostrarSi, firmaPosterior: c.firmaPosterior, vieneDe: c.vieneDe, seccion: c.seccion, varios: c.varios,
+    valorInicial: c.valorInicial, nivel: c.nivel, mostrarSi: c.mostrarSi, firmaPosterior: c.firmaPosterior, vieneDe: c.vieneDe, seccion: c.seccion, varios: c.varios, horaBoton: c.horaBoton, avisaRango: c.avisaRango,
     fijas: c.tipo === 'lista' && !cfg.listas[c.lista] // opciones escritas en el campo (ej. "Bueno, Malo"), no una lista
   };
 }

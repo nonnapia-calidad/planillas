@@ -17,7 +17,7 @@ var CABECERAS = {
     'Edición compartida', 'Nombre del detalle', 'Nombre de la lista', 'Imprimir como ficha', 'Firmas al imprimir', 'Grupo', 'Pestaña', 'Vista'],
   Config_Campos: ['ID planilla', 'ID campo', 'Etiqueta', 'Tipo', 'Lista o valores', 'Obligatorio',
     'Suma total', 'Mínimo', 'Máximo', 'Decimales', 'Alerta si', 'Valor inicial', 'Nivel', 'Orden', 'Activo',
-    'Mostrar si', 'Firma posterior', 'Viene de', 'Sección', 'Varios'],
+    'Mostrar si', 'Firma posterior', 'Viene de', 'Sección', 'Varios', 'Hora con botón', 'Avisar fuera de rango'],
   Listas: ['Lista', 'ID', 'Nombre', 'Activo', 'Orden'],
   Usuarios: ['ID', 'Nombre', 'Rol', 'Email', 'Activo', 'PIN (protegido)', 'Creado el', 'Modificado el', 'Sectores'],
   Dispositivos: ['Email', 'Sector', 'Descripción', 'Activo', 'Creado el'],
@@ -179,6 +179,8 @@ function config_() {
       orden: Number(c['Orden']) || 999, activo: esSi_(c['Activo']),
       mostrarSi: condicion_(c['Mostrar si']), firmaPosterior: esSi_(c['Firma posterior']),
       vieneDe: texto_(c['Viene de']),
+      horaBoton: esSi_(c['Hora con botón']) && texto_(c['Tipo']).toLowerCase() === 'hora' && nivelCampo_(c['Nivel']) === 'fila', // la hora no se escribe: se marca con un botón
+      avisaRango: esSi_(c['Avisar fuera de rango']) && texto_(c['Tipo']).toLowerCase() === 'numero', // fuera de mínimo/máximo: avisa, pero deja guardar
       varios: esSi_(c['Varios']) && texto_(c['Tipo']).toLowerCase() === 'lista', // se puede elegir más de uno (se guardan separados por coma)
       seccion: texto_(c['Sección']) // título que agrupa campos en las listas de control (ej. "Equipo", "Infraestructura")
     };

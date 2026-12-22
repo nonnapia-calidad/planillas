@@ -301,7 +301,7 @@ function cuerposDelDia_(r) {
             }
             var v = f.valores[c.id];
             if (c.suma && !anulada && typeof v === 'number') totales[c.id] = (totales[c.id] || 0) + v;
-            return '<td>' + escHtml_(valorParaPapel_(c, v)) + '</td>';
+            return '<td' + (!anulada && c.avisaRango && typeof v === 'number' && ((c.min !== null && v < c.min) || (c.max !== null && v > c.max)) ? ' style="color:#C62828;font-weight:bold"' : '') + '>' + escHtml_(valorParaPapel_(c, v)) + '</td>';
           }).join('') +
           '<td>' + (anulada ? '<b>ANULADO</b> ' : '') + cargo(f) + '</td></tr>';
       }).join('');

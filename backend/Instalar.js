@@ -53,6 +53,7 @@ function instalar() {
   renombrarSectores_(datos.renombrarSectores || {});
   actualizarCampos_(datos.actualizarCampos || []);
   actualizarPlanillas_(datos.actualizarPlanillas || []);
+  corregirItems_(datos.corregirItems || []);
 
   // Hojas de registros de cada planilla
   borrarCache_();
@@ -134,6 +135,21 @@ function actualizarCampos_(cambios) {
       if (!(col in mc.mapa) || texto_(f[col]) === String(cambio.datos[col])) return;
       sh.getRange(f._fila, mc.mapa[col] + 1).setValue(cambio.datos[col]);
       Logger.log(cambio.planilla + ' – ' + cambio.campo + ': "' + col + '" = ' + cambio.datos[col]);
+    });
+  });
+}
+
+/** Corrige nombres mal escritos en listas ya instaladas (solo si todavía tienen el nombre viejo). */
+function corregirItems_(cambios) {
+  if (!cambios.length) return;
+  var sh = libro_().getSheetByName(HOJAS.LISTAS);
+  var mc = mapaColumnas_(sh);
+  var filas = leerTabla_(HOJAS.LISTAS);
+  cambios.forEach(function (cambio) {
+    filas.forEach(function (f) {
+      if (texto_(f['Lista']) !== cambio.lista || texto_(f['Nombre']) !== cambio.de) return;
+      sh.getRange(f._fila, mc.mapa['Nombre'] + 1).setValue(cambio.a);
+      Logger.log(cambio.lista + ': "' + cambio.de + '" → "' + cambio.a + '"');
     });
   });
 }

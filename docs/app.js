@@ -1544,14 +1544,14 @@ function htmlSemanal(s) {
     '<tr class="sem-fuerte"><td>= Litros elaborados</td><td>' + (s.elaborados === null ? '—' : s.elaborados.toLocaleString('es-AR')) + '</td></tr>' +
     '<tr><td>Kilos producidos</td><td>' + (conDecimal(s.kilosTotal) || '0') + '</td></tr>' +
     '<tr class="sem-fuerte"><td>Rendimiento de la semana</td><td>' + porciento(s.rinde) + '</td></tr></tbody></table></div>' +
-    '<div><h4>Rendimiento por tipo</h4><table class="sem-tabla sem-balance"><thead><tr><th>Tipo</th><th>Tinas</th><th>Litros</th><th>Hormas</th><th>Kilos</th><th>Rendimiento</th></tr></thead><tbody>' +
+    '<div><h4>Rendimiento por tipo</h4><table class="sem-tabla sem-balance"><thead><tr><th>Tipo</th><th>Litros</th><th>Hormas</th><th>Kilos</th><th>Rendimiento</th></tr></thead><tbody>' +
     s.tipos.map(function (t) {
-      return '<tr><td>' + esc(t.nombre) + '</td><td>' + (t.tinas ? mostrarNumero(t.tinas) : '') + '</td><td>' +
-        (t.id === 'duro' ? (t.litros === null ? '—' : t.litros.toLocaleString('es-AR')) : '<input class="sem-tipo" data-tipo="' + t.id + '" inputmode="numeric" placeholder="' + (miles(t.automatico) || '0') + '" value="' + num(t.corregido) + '">') +
+      return '<tr><td>' + esc(t.nombre) + '</td><td>' +
+        (t.id === 'duro' ? (t.litros === null ? '—' : t.litros.toLocaleString('es-AR')) : '<input class="sem-tipo" data-tipo="' + t.id + '" inputmode="numeric" placeholder="' + (t.falta ? 'falta' : '') + '" value="' + num(t.litros) + '">') +
         '</td><td>' + miles(t.hormas) + '</td><td>' + conDecimal(t.kilos) + '</td><td><b>' + porciento(t.rinde) + '</b></td></tr>';
     }).join('') + '</tbody></table>' +
-    '<p class="chico no-imprimir">Si el domingo se midió el stock real, el sobrante al cierre se completa solo. Los litros salen de las tinas de cada tipo. Si alguna tina llevó otra cantidad, escribí los litros correctos; vacío = automático. Duro es todo lo demás.</p></div></div>' +
-    (s.tipos[0].tinas < 0 || s.tipos[0].litros < 0 ? '<p class="msj-error">Las tinas o los litros por tipo suman más que el total: revisalos.</p>' : '') +
+    '<p class="chico no-imprimir">Si el domingo se midió el stock real, el sobrante al cierre se completa solo. Escribí los litros que se usaron en cada tipo (por ejemplo, 8 tinas = 24.000). Duro se calcula solo: es todo lo demás.</p></div></div>' +
+    (s.tipos[0].litros < 0 ? '<p class="msj-error">Los litros por tipo suman más que el total: revisalos.</p>' : '') +
     (s.elaborados !== null && s.elaborados <= 0 ? '<p class="msj-error">Los litros elaborados no dan un número posible: revisá los sobrantes y las ventas.</p>' : '') +
     '</div><p class="msj-error no-imprimir" id="sem-error"></p>' +
     '<div class="no-imprimir"><button class="boton principal" data-accion="sem-guardar">💾 Guardar</button>' +

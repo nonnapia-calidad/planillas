@@ -14,12 +14,12 @@ var LISTA_KILOS = 'Kilos por horma';
 var HOJA_SEMANAL = 'Produccion_semanal';
 var DIAS_SALIDA = 60; // una salida de leche se puede anotar hasta 60 días después
 // Rendimiento por tipo (como en la hoja "c/picado" del Excel). Lo que no es de ninguno de estos es queso duro.
-// El tipo sale del nombre del producto; los litros, de las tinas de cada tipo (se pueden corregir en la semana).
+// El tipo sale del nombre del producto; los litros de cada tipo se escriben una vez por semana.
 var TIPOS_RINDE = [
-  { id: 'picado', nombre: 'Muzzarella c/ picado', campo: 'tinas_picado', es: /^MUZZA.*PICADO/i },
-  { id: 'muzzarella', nombre: 'Muzzarella', campo: 'tinas_muzzarella', es: /^MUZZA/i },
-  { id: 'campo', nombre: 'Queso de campo', campo: 'tinas_campo', es: /^QUESO DE CAMPO/i },
-  { id: 'lisos', nombre: 'Lisos cazuela', campo: 'tinas_lisos', es: /^LISO CAZUELA/i }
+  { id: 'picado', nombre: 'Muzzarella c/ picado', es: /^MUZZA.*PICADO/i },
+  { id: 'muzzarella', nombre: 'Muzzarella', es: /^MUZZA/i },
+  { id: 'campo', nombre: 'Queso de campo', es: /^QUESO DE CAMPO/i },
+  { id: 'lisos', nombre: 'Lisos cazuela', es: /^LISO CAZUELA/i }
 ];
 var CAB_SEMANAL = ['Semana (lunes)', 'Sobrante anterior', 'Sobrante', 'Cargado por', 'Cargado el']
   .concat(TIPOS_RINDE.map(function (t) { return 'Litros ' + t.nombre; }));
@@ -244,7 +244,7 @@ function produccionSemanal_(cfg, lunes) {
 
   // Producción
   var pl = cfg.planillas.filter(function (x) { return x.id === PLANILLA_PRODUCCION; })[0];
-  var hormas = {}, tinas = {}, ventas = salidasDeLeche_(cfg, lunes, domingo), tinasTipo = {};
+  var hormas = {}, tinas = {}, ventas = salidasDeLeche_(cfg, lunes, domingo);
   if (pl) {
     leerEntre_(pl.hoja, lunes, domingo, pl, camposDe_(cfg, pl.id, 'fila')).forEach(function (f) {
       if (f.estado === 'Anulado') return;
@@ -253,7 +253,6 @@ function produccionSemanal_(cfg, lunes) {
     leerEntre_(pl.hoja + '_Encabezado', lunes, domingo, null, camposDe_(cfg, pl.id, 'encabezado')).forEach(function (e) {
       if (e.estado === 'Anulado') return;
       tinas[e.clave] = Number(e.valores.tinas) || 0;
-      TIPOS_RINDE.forEach(function (t) { tinasTipo[t.id] = (tinasTipo[t.id] || 0) + (Number(e.valores[t.campo]) || 0); });
     });
   }
   var kilos = kilosPorHorma_(cfg), sinPeso = [];
@@ -285,18 +284,19 @@ function produccionSemanal_(cfg, lunes) {
 
   // Rendimiento por tipo; duro = todo lo demás
   var hormasTotal = productos.reduce(function (a, x) { return a + x.total; }, 0);
-  var duro = { id: 'duro', nombre: 'Duro', tinas: total(tinasDia), litros: elaborados, hormas: hormasTotal, kilos: kilosTotal };
-  var tipos = TIPOS_RINDE.map(function (t) { return { id: t.id, nombre: t.nombre, tinas: tinasTipo[t.id] || 0, hormas: 0, kilos: 0 }; });
+  var duro = { id: 'duro', nombre: 'Duro', litros: elaborados, hormas: hormasTotal, kilos: kilosTotal };
+  var tipos = TIPOS_RINDE.map(function (t) { return { id: t.id, nombre: t.nombre, hormas: 0, kilos: 0 }; });
   productos.forEach(function (x) {
     for (var i = 0; i < TIPOS_RINDE.length; i++) if (TIPOS_RINDE[i].es.test(x.nombre)) { tipos[i].hormas += x.total; tipos[i].kilos += x.kilos; return; }
   });
   tipos.forEach(function (t) {
-    var corregido = (esta.tipos || {})[t.id];
-    t.automatico = t.tinas * litrosTina;
-    t.corregido = corregido === undefined ? '' : corregido;
-    t.litros = t.corregido === '' ? t.automatico : Number(t.corregido);
-    duro.tinas -= t.tinas; duro.hormas -= t.hormas; duro.kilos -= t.kilos;
-    if (duro.litros !== null) duro.litros -= t.litros;
+    var escrito = (esta.tipos || {})[t.id];
+    t.litros = escrito === undefined || escrito === '' ? null : Number(escrito);
+    t.falta = t.litros === null && t.hormas > 0;
+    duro.hormas -= t.hormas; duro.kilos -= t.kilos;
+    // si falta un tipo que se produjo, no se puede saber cuántos litros fueron de duro
+    if (t.falta) duro.litros = null;
+    if (duro.litros !== null) duro.litros -= t.litros || 0;
   });
   [duro].concat(tipos).forEach(function (t) { t.rinde = t.litros > 0 && t.kilos ? t.kilos / t.litros : null; });
   return {

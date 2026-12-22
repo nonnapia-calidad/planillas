@@ -164,7 +164,8 @@ function accAbrirPlanilla_(p, ses) {
 
 /* ---------- Guardar ---------- */
 
-function accGuardarPlanilla_(p, ses) {
+/** marcar (uso interno, lo manda accMarcarHora_): { campo, hora } que se agrega al registro nuevo. */
+function accGuardarPlanilla_(p, ses, marcar) {
   var cfg = config_();
   var pl = planillaPermitida_(cfg, p.planillaId, ses);
   var op = operador_(p, ses);
@@ -287,6 +288,7 @@ function accGuardarPlanilla_(p, ses) {
                 '. Recargá la planilla para verla.', 'CONFLICTO');
             }
           }
+          if (marcar) limpio[marcar.campo.id] = marcar.hora; // hora con botón en un registro nuevo
           nuevas.push({ item: item, limpio: limpio, nombreFila: nombreFila, det: det, id: generarId_() });
         }
       } catch (err) {
@@ -364,6 +366,10 @@ function accGuardarPlanilla_(p, ses) {
       sh.getRange(desde, mc.mapa['Fecha'] + 1, filasNuevas.length, 1).setNumberFormat('dd/MM/yyyy');
       sh.getRange(desde, mc.mapa['Creado el'] + 1, filasNuevas.length, 1).setNumberFormat('dd/MM/yyyy HH:mm');
       guardadas += filasNuevas.length;
+      if (marcar) {
+        marcar.id = nuevas[0].id;
+        historial.push([ahora, usuarioTexto, pl.codigo, marcar.id, marcar.campo.etiqueta, '', marcar.hora, 'Marcada con el botón']);
+      }
       nuevas.forEach(function (n) {
         if (n.det && n.det.limpias.length) {
           escribirSublista_(hD, pl, camposDet, clave, n.id, [], n.det.limpias, op, ses, ahora, historial, usuarioTexto, motivo, false);
@@ -494,7 +500,7 @@ function controlarHoras_(campos, limpio, anteriores, op, ses, nombreFila) {
   });
 }
 
-/** Marca una hora con el reloj del servidor en un registro de hoy ya guardado. Una vez marcada, solo la corrige un administrador. */
+/** Marca una hora con el reloj del servidor en un registro de hoy; si es nuevo (p.nueva), con el mismo toque lo guarda. Una vez marcada, solo la corrige un administrador. */
 function accMarcarHora_(p, ses) {
   var cfg = config_();
   var pl = planillaPermitida_(cfg, p.planillaId, ses);
@@ -505,11 +511,19 @@ function accMarcarHora_(p, ses) {
   var campos = camposDe_(cfg, pl.id, 'fila');
   var c = campos.filter(function (x) { return x.id === String(p.campo) && x.horaBoton; })[0];
   if (!c) throw errorUsuario_('Esa hora no se marca con botón. Recargá la planilla.');
+  var ahora = new Date(); // la hora la pone el servidor, no la tablet
+  if (!p.id) {
+    if (pl.forma !== 'filas' || !p.nueva) throw errorUsuario_('Guardá primero el registro para marcar la hora.');
+    if (!campoVisible_(c, p.nueva)) throw errorUsuario_('"' + c.etiqueta + '" no corresponde en este registro.');
+    var marcar = { campo: c, hora: Utilities.formatDate(ahora, zona_(), 'HH:mm') };
+    var guardado = accGuardarPlanilla_({ planillaId: pl.id, fecha: clave, operador: p.operador, filas: [{ valores: p.nueva }], encabezado: p.encabezado || null }, ses, marcar);
+    guardado.marcada = { id: marcar.id, campo: c.id, hora: marcar.hora };
+    return guardado;
+  }
   var marcada, alertas = [];
   var candado = LockService.getScriptLock();
   if (!candado.tryLock(30000)) throw errorUsuario_('El sistema está ocupado guardando otra planilla. Esperá unos segundos y probá de nuevo.');
   try {
-    var ahora = new Date(); // la hora la pone el servidor, no la tablet
     var sh = hojaRegistros_(pl.hoja, etiquetasDe_(pl, campos));
     var mc = asegurarColumnas_(sh, ['ID', 'Fecha'].concat(etiquetasDe_(pl, campos), COLS_AUDITORIA));
     var previa = filasDeFecha_(sh, mc.mapa, clave).filter(function (e) { return texto_(e.valores[mc.mapa['ID']]) === String(p.id); })[0];

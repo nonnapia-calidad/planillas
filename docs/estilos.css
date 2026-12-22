@@ -371,6 +371,6 @@ tr.anulada > th, tr.anulada > td:not(.col-estado) { color: var(--gris); text-dec
 .ctl.fuera-rango.avisa { background: var(--rojo-claro); border-width: 3px; }
 .imp-tabla td.imp-fuera { color: var(--rojo); font-weight: 700; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 .hora-marcada { display: inline-block; font-size: 1.25rem; font-weight: 800; padding: 8px 4px; }
-.marcar-hora { white-space: nowrap; min-height: 52px; background: var(--celeste-claro); border-color: var(--celeste-oscuro); }
+.marcar-hora { white-space: normal; min-width: 150px; min-height: 60px; line-height: 1.2; background: var(--celeste-claro); border-color: var(--celeste-oscuro); }
 .minutos { font-size: 0.95rem; color: var(--gris); }
 .minutos.fuera { color: var(--rojo); font-weight: 800; background: var(--rojo-claro); border-radius: 6px; padding: 2px 6px; display: inline-block; }

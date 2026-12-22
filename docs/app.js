@@ -817,42 +817,83 @@ function controlHora(c, valor, fila, puede) {
   return '<input type="hidden" class="ctl" data-campo="' + esc(c.id) + '" value="' + esc(valor) + '">' +
     (valor ? '<span class="hora-marcada">' + esc(valor) + '</span>' + minutosHtml(c, fila)
       : !puede ? '<span class="chico">—</span>'
-      : !fila ? '<span class="chico">Guardá primero para poder marcarla</span>'
-      : '<button type="button" class="boton chico-b marcar-hora" data-accion="marcar-hora">⏱ Marcar hora</button>');
+      : '<button type="button" class="boton chico-b marcar-hora" data-accion="marcar-hora">⏱ ' + esc(c.etiqueta) + '</button>');
 }
 
 function marcarHora(b) {
   var td = b.closest('td'), tr = b.closest('tr[data-item]'), d = E.planilla;
   var c = campoPorId(td.querySelector('.ctl').getAttribute('data-campo'));
-  var fila = d.filas.filter(function (f) { return f.id === tr.getAttribute('data-id'); })[0];
-  var primero = camposDe('fila')[0];
-  confirmar('¿Marcar AHORA "' + c.etiqueta + '" (' + primero.etiqueta + ' ' + mostrarNumero(fila.valores[primero.id]) + ')?\n\nQueda la hora de este momento y después no se puede cambiar.', '⏱ Sí, marcar', function () {
-    b.disabled = true; b.textContent = 'Marcando…';
-    api('marcarHora', { planillaId: d.planilla.id, fecha: d.fecha, id: fila.id, campo: c.id }).then(function (r) {
+  var id = tr.getAttribute('data-id');
+  var campos = camposDe('fila'), primero = campos[0], valores = {}, faltan = [];
+  campos.forEach(function (x) {
+    var el = tr.querySelector('[data-campo="' + x.id + '"]');
+    valores[x.id] = leerValor(el);
+    if (!id && (x.obligatorio && !valores[x.id] || el && el.classList.contains('invalido'))) faltan.push(x.etiqueta);
+  });
+  if (faltan.length) { mensajeModal('Antes de marcar la hora', 'Completá en esa fila:\n• ' + faltan.join('\n• ') + '\n\nDespués tocá de nuevo el botón.'); return; }
+  confirmar('¿Guardar ahora "' + c.etiqueta + '" (' + primero.etiqueta + ' ' + valores[primero.id] + ')?', '⏱ Sí, guardar la hora', function () {
+    b.disabled = true; b.textContent = 'Guardando…';
+    var pedido = { planillaId: d.planilla.id, fecha: d.fecha, id: id, campo: c.id };
+    var frenados = [];
+    if (!id) {
+      // tina nueva: se guarda con el mismo toque; mientras tanto no se escribe en lo que se está guardando
+      pedido.nueva = valores; pedido.encabezado = encabezadoInicial();
+      frenados = Array.prototype.filter.call($app.querySelectorAll('[data-enc] input, [data-enc] select, [data-enc] textarea, [data-enc] button'), function (x) { return pedido.encabezado && !x.disabled; })
+        .concat(Array.prototype.filter.call(tr.querySelectorAll('input, select, textarea, button'), function (x) { return !x.disabled; }));
+      frenados.forEach(function (x) { x.disabled = true; });
+    }
+    var soltar = function () { frenados.forEach(function (x) { x.disabled = false; }); };
+    api('marcarHora', pedido).then(function (r) {
       if (E.planilla !== d) return; // ya salió de esta planilla
-      if (!E.sucio) {
+      soltar();
+      if (pedido.encabezado) $app.querySelectorAll('[data-enc].modificada').forEach(function (x) { x.classList.remove('modificada'); });
+      var nueva = r.filas.filter(function (f) { return f.id === r.marcada.id; })[0];
+      var otros = Array.prototype.some.call($app.querySelectorAll('.modificada'), function (x) { return x !== tr || id; });
+      if (!otros) {
         // se queda en el mismo lugar de la tabla
         var y = window.scrollY, x = b.closest('.tabla-envoltorio').scrollLeft;
-        E.planilla = r; pintarPlanilla();
+        E.planilla = r; E.sucio = false; pintarPlanilla();
         window.scrollTo(0, y);
         var tabla = $app.querySelector('.tabla-planilla');
         if (tabla) tabla.closest('.tabla-envoltorio').scrollLeft = x;
-      } else {
+      } else if (id) {
         // hay cosas escritas sin guardar: se actualiza solo esta hora, sin perderlas
-        var nueva = r.filas.filter(function (f) { return f.id === fila.id; })[0];
+        var fila = d.filas.filter(function (f) { return f.id === id; })[0];
         if (nueva && String(tr.getAttribute('data-marca')) === String(r.marcada.marcaAnterior)) { tr.setAttribute('data-marca', nueva.marca); fila.marca = nueva.marca; }
         fila.valores[c.id] = r.marcada.hora;
         td.innerHTML = controlHora(c, r.marcada.hora, fila, false);
+      } else {
+        // tina nueva recién guardada; lo demás que esté sin guardar queda como estaba
+        d.filas.push(nueva); d.encabezado = r.encabezado; E.numNuevas = Math.max(0, (E.numNuevas || 0) - 1);
+        var n = tr.getAttribute('data-item');
+        tr.insertAdjacentHTML('afterend', filaHtml({ nombre: n, corto: n.replace('Registro ', ''), activo: true }, nueva, campos));
+        var puesta = tr.nextElementSibling;
+        tr.remove();
+        puesta.querySelectorAll('.segmentado').forEach(pintarSegmentado);
+        puesta.querySelectorAll('.ctl').forEach(function (el) { validarControl(el); });
+        aplicarCondiciones(puesta); recalcular();
       }
       aviso(c.etiqueta + ': ' + r.marcada.hora + ' ✓', 'ok');
       mostrarAlertas(r);
     }).catch(function (err) {
-      b.disabled = false; b.textContent = '⏱ Marcar hora';
+      soltar(); b.disabled = false; b.textContent = '⏱ ' + c.etiqueta;
       if (err.codigo === 'OPERADOR') return identificar(function () { marcarHora(b); });
       if (err.codigo === 'SESION' || err.codigo === 'DENEGADO') return manejarError(err);
-      mensajeModal('No se pudo marcar', err.message, 'texto-error');
+      mensajeModal('No se pudo guardar la hora', err.message, 'texto-error');
     });
   });
+}
+
+/** Datos del día para guardar junto con la primera tina (ej. Responsable 1), si están completos. null si ya se guardaron o falta alguno. */
+function encabezadoInicial() {
+  var campos = camposDe('encabezado'), valores = {};
+  if (E.planilla.encabezado || !campos.length) return null;
+  var ok = campos.every(function (c) {
+    var el = $app.querySelector('[data-enc] [data-campo="' + c.id + '"]');
+    valores[c.id] = leerValor(el);
+    return !(c.obligatorio && !valores[c.id]) && !(el && el.classList.contains('invalido'));
+  });
+  return ok ? { marca: '', valores: valores } : null;
 }
 
 function valorInicial(c) {

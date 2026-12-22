@@ -1,6 +1,7 @@
 /*
  * Planillas Nonna Pía — pantalla de la app.
  * Toda la seguridad la controla el servidor; esta pantalla solo muestra y envía datos.
+ * Desarrollado por M. Cattani.
  */
 'use strict';
 
@@ -129,6 +130,7 @@ function mostrarIngreso(mensaje, esError) {
       : '<p>Iniciá sesión con la cuenta de Google autorizada de esta tablet, o con tu cuenta de administrador.</p>' +
         '<div id="boton-google" class="boton-google"></div>') +
     '<p class="chico">¿No podés entrar? Avisale a un administrador.</p>' +
+    '<p class="credito">Desarrollado por M. Cattani</p>' +
     '</section>';
   if (!falta) prepararGoogle(0);
 }

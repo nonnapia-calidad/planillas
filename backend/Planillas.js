@@ -505,7 +505,7 @@ function accMarcarHora_(p, ses) {
   var campos = camposDe_(cfg, pl.id, 'fila');
   var c = campos.filter(function (x) { return x.id === String(p.campo) && x.horaBoton; })[0];
   if (!c) throw errorUsuario_('Esa hora no se marca con botón. Recargá la planilla.');
-  var marcada;
+  var marcada, alertas = [];
   var candado = LockService.getScriptLock();
   if (!candado.tryLock(30000)) throw errorUsuario_('El sistema está ocupado guardando otra planilla. Esperá unos segundos y probá de nuevo.');
   try {
@@ -526,12 +526,15 @@ function accMarcarHora_(p, ses) {
     var shH = hoja_(HOJAS.HISTORIAL);
     shH.getRange(shH.getLastRow() + 1, 1, historial.length, historial[0].length).setValues(historial);
     SpreadsheetApp.flush();
+    juntarAlertas_(campos, limpio, ant.valores, 'Registro 1', alertas);
     marcada = { id: ant.id, campo: c.id, hora: limpio[c.id], marcaAnterior: ant.marca };
   } finally {
     candado.releaseLock();
   }
   var datos = accAbrirPlanilla_({ planillaId: pl.id, fecha: clave, operador: p.operador }, ses);
   datos.marcada = marcada;
+  datos.alertas = alertas;
+  datos.emailAlertaEnviado = enviarAlertas_(pl, clave, alertas, op, ses);
   return datos;
 }
 
@@ -682,17 +685,32 @@ function rangoTexto_(c) {
   return c.min !== null && c.max !== null ? 'entre ' + n(c.min) + ' y ' + n(c.max) : (c.min !== null ? 'mínimo ' + n(c.min) : 'máximo ' + n(c.max));
 }
 
-function fueraDeRango_(c, v) {
-  return !!c.avisaRango && typeof v === 'number' && ((c.min !== null && v < c.min) || (c.max !== null && v > c.max));
+/** Lo que se compara con el rango: el número, o en una hora los minutos desde la etapa anterior. null si no se puede calcular. */
+function valorParaRango_(c, valores) {
+  if (c.tipo === 'numero') return typeof valores[c.id] === 'number' ? valores[c.id] : null;
+  if (c.tipo !== 'hora' || !c.medirDesde) return null;
+  var min = function (h) { var m = /^(\d{1,2}):(\d{2})$/.exec(comparable_(h)); return m ? Number(m[1]) * 60 + Number(m[2]) : null; };
+  var a = min(valores[c.medirDesde]), b = min(valores[c.id]);
+  return a === null || b === null ? null : b - a;
+}
+
+function fueraDeRango_(c, valores) {
+  var v = c.avisaRango ? valorParaRango_(c, valores) : null;
+  return v !== null && ((c.min !== null && v < c.min) || (c.max !== null && v > c.max));
 }
 
 function juntarAlertas_(campos, nuevos, anteriores, nombreFila, alertas) {
   campos.forEach(function (c) {
-    if (fueraDeRango_(c, nuevos[c.id]) && comparable_(anteriores[c.id]) !== comparable_(nuevos[c.id])) {
+    if (fueraDeRango_(c, nuevos) && valorParaRango_(c, anteriores) !== valorParaRango_(c, nuevos)) {
       // en registros sin nombre propio (ej. R-008) se aclara cuál es con los dos primeros datos: "N° de tina 3, Tipo de queso Sardo"
       var cual = !/^Registro \d+$/.test(nombreFila) ? nombreFila : campos.slice(0, 2).map(function (x) { return x.etiqueta + ' ' + comparable_(nuevos[x.id]); }).join(', ');
       var valor = comparable_(nuevos[c.id]).replace('.', ',');
-      alertas.push({ item: nombreFila, campo: c.etiqueta, valor: valor, texto: c.etiqueta + ' ' + valor + ' fuera de rango (' + rangoTexto_(c) + ') – ' + cual });
+      var texto = c.etiqueta + ' ' + valor + ' fuera de rango (' + rangoTexto_(c) + ')';
+      if (c.tipo === 'hora') {
+        var desde = campos.filter(function (x) { return x.id === c.medirDesde; })[0];
+        texto = c.etiqueta + ' ' + valor + ': ' + valorParaRango_(c, nuevos) + ' min desde "' + (desde ? desde.etiqueta : c.medirDesde) + '", fuera de rango (' + rangoTexto_(c) + ' min)';
+      }
+      alertas.push({ item: nombreFila, campo: c.etiqueta, valor: valor, texto: texto + ' – ' + cual });
     }
     if (!c.alertaSi) return;
     var v = comparable_(nuevos[c.id]);
@@ -796,7 +814,7 @@ function campoParaCliente_(cfg, c, usados) {
   return {
     id: c.id, etiqueta: c.etiqueta, tipo: c.tipo, opciones: opciones, obligatorio: c.obligatorio, grupo: c.grupo,
     suma: c.suma, min: c.min, max: c.max, decimales: c.decimales, alertaSi: c.alertaSi,
-    valorInicial: c.valorInicial, nivel: c.nivel, mostrarSi: c.mostrarSi, firmaPosterior: c.firmaPosterior, vieneDe: c.vieneDe, seccion: c.seccion, varios: c.varios, horaBoton: c.horaBoton, avisaRango: c.avisaRango,
+    valorInicial: c.valorInicial, nivel: c.nivel, mostrarSi: c.mostrarSi, firmaPosterior: c.firmaPosterior, vieneDe: c.vieneDe, seccion: c.seccion, varios: c.varios, horaBoton: c.horaBoton, avisaRango: c.avisaRango, medirDesde: c.medirDesde,
     fijas: c.tipo === 'lista' && !cfg.listas[c.lista] // opciones escritas en el campo (ej. "Bueno, Malo"), no una lista
   };
 }

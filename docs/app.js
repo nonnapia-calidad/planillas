@@ -770,7 +770,7 @@ function filaHtml(item, fila, campos) {
       var valor = fila ? fila.valores[c.id] : valorInicial(c);
       if (c.horaBoton && !d.corrigeHoras) return '<td>' + controlHora(c, valor, fila, editable && !anulada) + '</td>';
       if (c.firmaPosterior) return '<td>' + controlFirma(c, valor, !anulada && (editable || firmable)) + '</td>';
-      return '<td>' + control(c, valor, !editable, !fila && valor !== '') + '</td>';
+      return '<td>' + control(c, valor, !editable, !fila && valor !== '') + minutosHtml(c, fila) + '</td>';
   }
 }
 
@@ -794,10 +794,28 @@ function controlFirma(c, valor, puede) {
   return oculto + (puede ? '<button type="button" class="boton chico-b" data-accion="firmar">✍ Firmar</button>' : '<span class="chico">Sin firmar</span>');
 }
 
+/** Lo que se compara con el rango: el número, o en una hora los minutos desde la etapa anterior (igual que el servidor). */
+function valorParaRango(c, valores) {
+  if (c.tipo === 'numero') return typeof valores[c.id] === 'number' ? valores[c.id] : null;
+  if (c.tipo !== 'hora' || !c.medirDesde) return null;
+  var min = function (h) { var m = /^(\d{1,2}):(\d{2})$/.exec(String(h || '')); return m ? Number(m[1]) * 60 + Number(m[2]) : null; };
+  var a = min(valores[c.medirDesde]), b = min(valores[c.id]);
+  return a === null || b === null ? null : b - a;
+}
+function fueraDeRango(c, valores) {
+  var v = c.avisaRango ? valorParaRango(c, valores) : null;
+  return v !== null && ((c.min !== null && v < c.min) || (c.max !== null && v > c.max));
+}
+/** "12 min" debajo de la hora: lo que tardó la etapa; en rojo si está fuera de rango. */
+function minutosHtml(c, fila) {
+  var v = fila ? valorParaRango(c, fila.valores) : null;
+  return c.tipo !== 'hora' || v === null ? '' : '<div class="minutos' + (fueraDeRango(c, fila.valores) ? ' fuera' : '') + '">' + v + ' min</div>';
+}
+
 /** Hora que no se escribe: se marca con un botón y la pone el servidor. Una vez marcada solo la corrige un administrador. */
 function controlHora(c, valor, fila, puede) {
   return '<input type="hidden" class="ctl" data-campo="' + esc(c.id) + '" value="' + esc(valor) + '">' +
-    (valor ? '<span class="hora-marcada">' + esc(valor) + '</span>'
+    (valor ? '<span class="hora-marcada">' + esc(valor) + '</span>' + minutosHtml(c, fila)
       : !puede ? '<span class="chico">—</span>'
       : !fila ? '<span class="chico">Guardá primero para poder marcarla</span>'
       : '<button type="button" class="boton chico-b marcar-hora" data-accion="marcar-hora">⏱ Marcar hora</button>');
@@ -827,6 +845,7 @@ function marcarHora(b) {
         td.innerHTML = controlHora(c, r.marcada.hora, fila, false);
       }
       aviso(c.etiqueta + ': ' + r.marcada.hora + ' ✓', 'ok');
+      mostrarAlertas(r);
     }).catch(function (err) {
       b.disabled = false; b.textContent = '⏱ Marcar hora';
       if (err.codigo === 'OPERADOR') return identificar(function () { marcarHora(b); });
@@ -1056,6 +1075,14 @@ function faltanGrupos(campos, valores) {
   return orden.filter(function (g) { return !grupos[g].alguno; }).map(function (g) { return grupos[g].etiquetas; });
 }
 
+/** Cartel con las alertas que devolvió el servidor al guardar o marcar una hora. */
+function mostrarAlertas(r) {
+  if (!r.alertas || !r.alertas.length) return;
+  mensajeModal('⚠ ALERTA', r.alertas.map(function (a) { return a.texto; }).join('\n') + '\n\n' +
+    (r.emailAlertaEnviado ? 'Se avisó por email a los administradores.' : 'ATENCIÓN: no se pudo enviar el email. Avisá a un administrador personalmente.'),
+    'texto-error');
+}
+
 function guardar() {
   var d = E.planilla;
   var camposFila = camposDe('fila'), camposEnc = camposDe('encabezado'), camposDet = camposDe('detalle');
@@ -1112,11 +1139,7 @@ function guardar() {
       marcarHecha(r);
       pintarPlanilla();
       aviso('Guardado ✓', 'ok');
-      if (r.alertas && r.alertas.length) {
-        mensajeModal('⚠ ALERTA', r.alertas.map(function (a) { return a.texto; }).join('\n') + '\n\n' +
-          (r.emailAlertaEnviado ? 'Se avisó por email a los administradores.' : 'ATENCIÓN: no se pudo enviar el email. Avisá a un administrador personalmente.'),
-          'texto-error');
-      }
+      mostrarAlertas(r);
     })
     .catch(function (err) {
       boton.disabled = false; boton.textContent = '💾 Guardar';
@@ -1399,7 +1422,7 @@ function cuerposPorDia(r) {
           }
           var v = f.valores[c.id];
           if (c.suma && !anulada && typeof v === 'number') totales[c.id] = (totales[c.id] || 0) + v;
-          return '<td' + (!anulada && c.avisaRango && typeof v === 'number' && ((c.min !== null && v < c.min) || (c.max !== null && v > c.max)) ? ' class="imp-fuera"' : '') + '>' + esc(valorImpreso(c, v)) + '</td>';
+          return '<td' + (!anulada && fueraDeRango(c, f.valores) ? ' class="imp-fuera"' : '') + '>' + esc(valorImpreso(c, v)) + (c.medirDesde && valorParaRango(c, f.valores) !== null ? ' (' + valorParaRango(c, f.valores) + ' min)' : '') + '</td>';
         }).join('') +
         '<td class="imp-cargo">' + (anulada ? '<b>ANULADO</b> ' : '') + esc(f.creadoPor) + ' ' + esc(String(f.creadoEl || '').slice(-5)) +
         (f.modificadoPor ? '<br><small>corrigió ' + esc(f.modificadoPor) + '</small>' : '') + '</td></tr>';
@@ -1896,7 +1919,8 @@ function htmlCampos(planillaId) {
       if (c['Nivel'] === 'Lista') det.push('Lista del día');
       if (c['Viene de']) det.push('Automático: ' + c['Viene de']);
       if (c['Lista o valores']) det.push('Opciones: ' + c['Lista o valores']);
-      if (c['Mínimo'] || c['Máximo']) det.push('Rango: ' + (c['Mínimo'] || '…') + ' a ' + (c['Máximo'] || '…'));
+      if (c['Mínimo'] || c['Máximo']) det.push('Rango: ' + (c['Mínimo'] || '…') + ' a ' + (c['Máximo'] || '…') + (c['Tipo'] === 'hora' ? ' minutos' : ''));
+      if (c['Medir desde']) det.push('Tiempo desde: ' + (campos.filter(function (x) { return x['ID campo'] === c['Medir desde']; }).map(function (x) { return x['Etiqueta']; })[0] || c['Medir desde']));
       if (c['Decimales'] === '0') det.push('Entero');
       if (SI(c['Suma total'])) det.push('Suma total');
       if (c['Alerta si']) det.push('Alerta si: ' + c['Alerta si']);
@@ -1905,7 +1929,7 @@ function htmlCampos(planillaId) {
       if (SI(c['Firma posterior'])) det.push('Firma posterior');
       if (SI(c['Varios'])) det.push('Se puede elegir más de uno');
       if (SI(c['Hora con botón'])) det.push('Se marca con botón');
-      if (SI(c['Avisar fuera de rango'])) det.push('Avisa fuera de rango');
+      if (SI(c['Avisar fuera de rango'])) det.push(c['Mínimo'] || c['Máximo'] ? 'Avisa fuera de rango' : '⚠ Falta poner el mínimo y el máximo');
       return '<tr class="' + (activo ? '' : 'inactivo') + '"><td class="acciones">' + flechas('campo-mover', c['ID campo'], i, campos.length) + '</td>' +
         '<td><b>' + esc(c['Etiqueta']) + '</b><br><small>ID: ' + esc(c['ID campo']) + '</small></td>' +
         '<td>' + esc(tipos[c['Tipo']] || c['Tipo']) + '</td><td>' + esc(c['Obligatorio'] || 'NO') + '</td>' +
@@ -1943,7 +1967,13 @@ function formularioCampo(c) {
     '<label>Decimales <span class="chico">(0 = entero)</span><input name="decimales" inputmode="numeric" value="' + esc(c['Decimales']) + '"></label></div>' +
     '<label class="check"><input type="checkbox" name="suma"' + (SI(c['Suma total']) ? ' checked' : '') + '> Mostrar el total abajo</label>' +
     '<label class="check"><input type="checkbox" name="avisaRango"' + (SI(c['Avisar fuera de rango']) ? ' checked' : '') + '> Avisar si está fuera del mínimo o máximo: se ve en rojo y manda email a los administradores (se puede guardar igual)</label></div>' +
-    '<div data-si="hora"><label class="check"><input type="checkbox" name="horaBoton"' + (SI(c['Hora con botón']) ? ' checked' : '') + '> La hora se marca con un botón y no se puede escribir (solo la corrige un administrador)</label></div>' +
+    '<div data-si="hora"><label class="check"><input type="checkbox" name="horaBoton"' + (SI(c['Hora con botón']) ? ' checked' : '') + '> La hora se marca con un botón y no se puede escribir (solo la corrige un administrador)</label>' +
+    '<label>Tiempo de la etapa: contar desde <span class="chico">(opcional)</span><select name="medirDesde"><option value="">— no medir el tiempo —</option>' +
+    otros.filter(function (o) { return o['Tipo'] === 'hora' && o['Nivel'] === c['Nivel']; }).map(function (o) {
+      return '<option value="' + esc(o['ID campo']) + '"' + (o['ID campo'] === c['Medir desde'] ? ' selected' : '') + '>' + esc(o['Etiqueta']) + '</option>'; }).join('') + '</select></label>' +
+    '<div class="dos-columnas"><label>Mínimo <span class="chico">(minutos)</span><input name="minH" inputmode="numeric" value="' + esc(c['Mínimo']) + '"></label>' +
+    '<label>Máximo <span class="chico">(minutos)</span><input name="maxH" inputmode="numeric" value="' + esc(c['Máximo']) + '"></label></div>' +
+    '<label class="check"><input type="checkbox" name="avisaH"' + (SI(c['Avisar fuera de rango']) ? ' checked' : '') + '> Avisar si tardó menos o más: se ve en rojo y manda email a los administradores</label></div>' +
     '<label>Alerta si el valor es <span class="chico">(ej. Positivo; manda email a los administradores)</span><input name="alertaSi" value="' + esc(c['Alerta si']) + '"></label>' +
     '<label>Mostrar solo si <span class="chico">(opcional: el campo se completa solo cuando otro tiene cierto valor)</span><div class="dos-columnas">' +
     '<select name="condCampo"><option value="">— siempre —</option>' + otros.map(function (o) {
@@ -1974,8 +2004,8 @@ function formularioCampo(c) {
         enviarConfig('adminGuardarCampo', {
           planilla: planillaId, id: nuevo ? '' : c['ID campo'], etiqueta: f.etiqueta.value, tipo: f.tipo.value, lista: f.lista.value,
           obligatorio: f.obligatorio.value === 'UNO' ? 'Uno de: ' + f.grupo.value.trim() : f.obligatorio.value,
-          min: f.min.value, max: f.max.value, decimales: f.decimales.value, suma: f.suma.checked, alertaSi: f.alertaSi.value,
-          valorInicial: f.valorInicial.checked ? 'operador' : '', firmaPosterior: f.firmaPosterior.checked, varios: f.varios.checked, horaBoton: f.horaBoton.checked, avisaRango: f.avisaRango.checked,
+          min: f.tipo.value === 'hora' ? f.minH.value : f.min.value, max: f.tipo.value === 'hora' ? f.maxH.value : f.max.value, medirDesde: f.medirDesde.value, decimales: f.decimales.value, suma: f.suma.checked, alertaSi: f.alertaSi.value,
+          valorInicial: f.valorInicial.checked ? 'operador' : '', firmaPosterior: f.firmaPosterior.checked, varios: f.varios.checked, horaBoton: f.horaBoton.checked, avisaRango: f.tipo.value === 'hora' ? f.avisaH.checked : f.avisaRango.checked,
           mostrarSi: f.condCampo.value ? f.condCampo.value + ' = ' + f.condValor.value.trim() : '',
           nivel: f.nivel ? f.nivel.value : '', seccion: f.seccion ? f.seccion.value : ''
         }, m);

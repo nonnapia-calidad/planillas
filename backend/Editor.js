@@ -194,8 +194,15 @@ function accAdminGuardarCampo_(p) {
     if (datos['Hora con botón'] === 'SÍ') datos['Obligatorio'] = 'NO'; // se marca después de guardar la fila
   }
   if (p.avisaRango !== undefined) {
-    datos['Avisar fuera de rango'] = p.avisaRango && tipo === 'numero' ? 'SÍ' : 'NO';
-    if (datos['Avisar fuera de rango'] === 'SÍ' && !numeros['Mínimo'] && !numeros['Máximo']) throw errorUsuario_('Para avisar fuera de rango, escribí el mínimo, el máximo o los dos.');
+    datos['Avisar fuera de rango'] = p.avisaRango && (tipo === 'numero' || tipo === 'hora') ? 'SÍ' : 'NO';
+  }
+  if (p.medirDesde !== undefined) {
+    var desdeHora = tipo === 'hora' ? texto_(p.medirDesde) : '';
+    if (desdeHora && !deLaPlanilla.some(function (f) {
+      return texto_(f['ID campo']) === desdeHora && texto_(f['Tipo']).toLowerCase() === 'hora' && (!actual || f._fila !== actual._fila) && nivelCampo_(f['Nivel']) === nivelCampo_(nivel);
+    })) throw errorUsuario_('El tiempo se tiene que contar desde otra hora de esta planilla.');
+    if (tipo === 'hora' && !desdeHora && (numeros['Mínimo'] || numeros['Máximo'])) throw errorUsuario_('Elegí desde qué hora se cuenta el tiempo.');
+    datos['Medir desde'] = desdeHora;
   }
   var minimo = numeroONull_(numeros['Mínimo']), maximo = numeroONull_(numeros['Máximo']);
   if (minimo !== null && maximo !== null && minimo > maximo) throw errorUsuario_('El mínimo no puede ser mayor que el máximo.');

@@ -185,7 +185,7 @@ function accAdminGuardarCampo_(p) {
     'Etiqueta': etiqueta, 'Tipo': tipo, 'Lista o valores': lista, 'Obligatorio': obligatorio,
     'Suma total': p.suma && tipo === 'numero' ? 'SÍ' : 'NO',
     'Mínimo': numeros['Mínimo'], 'Máximo': numeros['Máximo'], 'Decimales': numeros['Decimales'],
-    'Alerta si': texto_(p.alertaSi), 'Valor inicial': p.valorInicial === 'operador' ? 'operador' : '',
+    'Alerta si': texto_(p.alertaSi), 'Valor inicial': p.valorInicial === 'operador' ? 'operador' : (actual && texto_(actual['Valor inicial']) === 'hoy' ? 'hoy' : ''),
     'Mostrar si': mostrarSi, 'Firma posterior': p.firmaPosterior ? 'SÍ' : 'NO',
     'Sección': texto_(p.seccion).replace(/\s+/g, ' ').slice(0, 60)
   };

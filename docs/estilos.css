@@ -365,3 +365,6 @@ tr.anulada > th, tr.anulada > td:not(.col-estado) { color: var(--gris); text-dec
 .leche-tambos > div { display: flex; justify-content: space-between; gap: 10px; border-bottom: 1px dotted var(--borde); padding: 4px 0; break-inside: avoid; }
 .imp-leche { font-size: 0.8rem; }
 .leche-total, .rinde-dia { margin: 8px 0 4px; }
+.stock-leche { max-width: 520px; }
+.stock-leche > div { display: flex; justify-content: space-between; gap: 10px; border-bottom: 1px dotted var(--borde); padding: 4px 0; }
+.stock-leche > .fuerte { font-weight: 700; background: var(--gris-claro); }

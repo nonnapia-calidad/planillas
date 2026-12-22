@@ -51,8 +51,8 @@ function datosImpresion_(cfg, pl, desde, hasta) {
   }
 
   if (pl.id === PLANILLA_PRODUCCION) {
-    var leche = litrosPorTambo_(cfg, desde, hasta);
-    Object.keys(porDia).forEach(function (k) { porDia[k].produccion = resumenDelDia_(cfg, k, porDia[k].filas, porDia[k].encabezado, leche); });
+    var stock = stockDeLeche_(cfg, desde, hasta);
+    Object.keys(porDia).forEach(function (k) { porDia[k].produccion = resumenDelDia_(cfg, k, porDia[k].filas, porDia[k].encabezado, stock); });
   }
 
   return {

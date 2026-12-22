@@ -327,6 +327,7 @@ function accGuardarPlanilla_(p, ses) {
         var vivasL = sl.lineas.filter(function (l) { return l.estado !== 'Anulado'; });
         var nl = normalizarLineas_(cfg, camposLis, p.lista.lineas || [], pl.nombreLista, vivasL);
         if (nl.errores.length) throw errorUsuario_(nl.errores.join('; '));
+        if (pl.id === PLANILLA_PRODUCCION) revisarFechasSalida_(nl.limpias);
         lis = { h: { sh: sl.sh, mc: sl.mc }, existentes: vivasL, limpias: nl.limpias };
       } catch (err) {
         if (!err.esUsuario) throw err;

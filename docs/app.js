@@ -506,7 +506,23 @@ function lecheDelDiaHtml(p) {
         '<p class="leche-total">Total: <b>' + miles(p.leche) + ' litros</b></p>'
       : '<p class="chico">Recibo todavía no cargó leche para este día.</p>') +
     '<p class="rinde-dia">Kilos producidos: <b>' + (conDecimal(p.kilos) || '—') + '</b> · Litros elaborados: <b>' + (miles(p.litros) || '—') + '</b> · Rendimiento: <b>' + porciento(p.rinde) + '</b>' +
-    '<br><span class="chico">Se calcula al guardar, con las hormas y las tinas.</span></p></div>';
+    '<br><span class="chico">Se calcula al guardar, con las hormas y las tinas.</span></p>' + stockHtml(p.stock) + '</div>';
+}
+
+function litrosTexto(v) { return v === null || v === undefined ? '—' : Math.round(v).toLocaleString('es-AR'); }
+
+/** Stock de leche del día: lo que quedó de ayer + lo que entró − lo que salió − lo elaborado. */
+function stockHtml(s) {
+  if (!s) return '';
+  var fila = function (txt, v, clase) { return '<div' + (clase ? ' class="' + clase + '"' : '') + '><span>' + txt + '</span><b>' + litrosTexto(v) + '</b></div>'; };
+  var dif = s.medido !== null && s.calculado !== null ? s.medido - s.calculado : 0;
+  return '<h3>Stock de leche (litros)</h3><div class="stock-leche">' +
+    fila('Stock inicial (quedó del día anterior)', s.inicial) + fila('+ Leche que entró', s.entro) + fila('− Salidas de leche', s.salio) +
+    fila('− Elaborados en tinas', s.elaborado) + fila('= Stock calculado', s.calculado, s.medido === null ? 'fuerte' : '') +
+    (s.medido !== null ? fila('Stock real medido' + (dif ? ' (diferencia ' + (dif > 0 ? '+' : '−') + litrosTexto(Math.abs(dif)) + ')' : ''), s.medido, 'fuerte') : '') + '</div>' +
+    (s.final === null ? '<p class="aviso-inf">Todavía no hay stock de partida. Escribí una vez, más abajo, el "Stock real de leche al cierre" y desde el día siguiente se calcula solo.</p>'
+      : '<p class="chico">Con este número arranca el día siguiente.' + (s.medido === null ? ' Si miden los silos, escribí más abajo el stock real y se corrige.' : '') + '</p>') +
+    (s.calculado !== null && s.calculado < 0 && s.medido === null ? '<p class="msj-error">El stock da negativo: revisá la leche que entró, las salidas y las tinas.</p>' : '');
 }
 
 /** Fila vacía para un registro libre nuevo. */
@@ -1089,7 +1105,9 @@ function conPrefijo(c, prefijo) {
 
 /** Control chico para una línea de detalle o de la lista: el nombre del campo va como texto de ayuda. */
 function controlLinea(c, prefijo, valor, deshabilitado) {
-  return control(conPrefijo(c, prefijo), valor, deshabilitado, false)
+  // "hoy": la fecha viene puesta con el día de la planilla y se puede cambiar (ej. salidas de leche)
+  var inicial = c.valorInicial === 'hoy' && !valor && !deshabilitado;
+  return control(conPrefijo(c, prefijo), inicial ? E.planilla.fecha : valor, deshabilitado, inicial)
     .replace('<option value="">—</option>', '<option value="">' + esc(c.etiqueta) + '</option>')
     .replace('<input', '<input placeholder="' + esc(c.etiqueta) + '"');
 }
@@ -1156,7 +1174,7 @@ function leerLineas(nodos, campos, prefijo, nombre, errores) {
     campos.forEach(function (c) {
       var el = n.querySelector('[data-campo="' + prefijo + c.id + '"]');
       valores[c.id] = leerValor(el);
-      if (valores[c.id] !== '') hay = true;
+      if (valores[c.id] !== '' && !(el && el.hasAttribute('data-inicial'))) hay = true;
       if (el && el.classList.contains('invalido')) errores.push(nombre + ': "' + c.etiqueta + '" está mal escrito');
     });
     if (!hay) return;
@@ -1296,7 +1314,9 @@ function lecheImpresa(p) {
   return '<div class="imp-subtitulo">Ingreso de leche del día (litros)</div><div class="leche-tambos imp-leche">' +
     p.tambos.map(function (t) { return '<div><span>' + esc(t.nombre) + '</span><b>' + miles(t.litros) + '</b></div>'; }).join('') +
     '</div><div class="imp-datos"><span><b>Total leche:</b> ' + (miles(p.leche) || '0') + '</span><span><b>Kilos producidos:</b> ' + (conDecimal(p.kilos) || '0') +
-    '</span><span><b>Litros elaborados:</b> ' + (miles(p.litros) || '0') + '</span><span><b>Rendimiento:</b> ' + porciento(p.rinde) + '</span></div>';
+    '</span><span><b>Litros elaborados:</b> ' + (miles(p.litros) || '0') + '</span><span><b>Rendimiento:</b> ' + porciento(p.rinde) + '</span></div>' +
+    '<div class="imp-datos"><span><b>Stock inicial de leche:</b> ' + litrosTexto(p.stock.inicial) + '</span><span><b>+ Entró:</b> ' + litrosTexto(p.stock.entro) + '</span><span><b>− Salidas:</b> ' + litrosTexto(p.stock.salio) +
+    '</span><span><b>− Elaborados:</b> ' + litrosTexto(p.stock.elaborado) + '</span><span><b>= Stock calculado:</b> ' + litrosTexto(p.stock.calculado) + '</span>' + (p.stock.medido !== null ? '<span><b>Stock real medido:</b> ' + litrosTexto(p.stock.medido) + '</span>' : '') + '</div>';
 }
 
 /** Arma el contenido de cada día de una planilla: { 'aaaa-mm-dd': html }. */
@@ -1511,11 +1531,16 @@ function htmlSemanal(s) {
     '<tr><td>Kilos</td>' + celdas(s.kilosPorDia, conDecimal) + '</tr><tr><td>Tinas elaboradas</td>' + celdas(s.tinasPorDia) + '</tr>' +
     '<tr><td>Litros elaborados (' + miles(s.litrosTina) + ' por tina)</td>' + celdas(s.litrosPorDia) + '</tr><tr><td><b>Rendimiento (kg / litro)</b></td>' + celdas(s.rindePorDia, porciento) + '</tr></tbody></table></div>' +
 
+    '<h4>Stock de leche por día (litros)</h4><div class="tabla-envoltorio"><table class="sem-tabla"><thead><tr><th></th>' + titulos + '</tr></thead><tbody>' +
+    [['Stock inicial', 'inicial'], ['+ Leche que entró', 'entro'], ['− Salidas de leche', 'salio'], ['− Elaborados en tinas', 'elaborado'], ['= Stock calculado', 'calculado'], ['Stock real medido', 'medido']].map(function (f) {
+      return '<tr><td>' + f[0] + '</td>' + s.stock.map(function (d) { return '<td>' + (d ? (f[1] === 'medido' && d.medido === null ? '' : litrosTexto(d[f[1]])) : '') + '</td>'; }).join('') + '</tr>';
+    }).join('') + '</tbody></table></div>' +
+
     '<div class="sem-columnas"><div><h4>Balance de la semana</h4><table class="sem-tabla sem-balance"><tbody>' +
     '<tr><td>Sobrante de la semana anterior</td><td>' + (s.anteriorAutomatico ? miles(s.anterior) || '0' : '<input id="sem-anterior" inputmode="numeric" value="' + num(s.anterior) + '">') + '</td></tr>' +
     '<tr><td>+ Leche que entró</td><td>' + (miles(s.entrada) || '0') + '</td></tr>' +
     s.ventas.map(function (v) { return '<tr><td>− Salida de leche ' + esc(v.fecha.slice(8) + '/' + v.fecha.slice(5, 7)) + ' · ' + esc(v.comprador) + '</td><td>' + miles(v.litros) + '</td></tr>'; }).join('') +
-    '<tr><td>− Sobrante al cierre de la semana</td><td><input id="sem-sobrante" inputmode="numeric" value="' + num(s.sobrante) + '"></td></tr>' +
+    '<tr><td>− Sobrante al cierre de la semana</td><td><input id="sem-sobrante" inputmode="numeric" placeholder="' + (s.sobranteMedido === '' ? '' : litrosTexto(s.sobranteMedido)) + '" value="' + num(s.sobrante) + '"></td></tr>' +
     '<tr class="sem-fuerte"><td>= Litros elaborados</td><td>' + (s.elaborados === null ? '—' : s.elaborados.toLocaleString('es-AR')) + '</td></tr>' +
     '<tr><td>Kilos producidos</td><td>' + (conDecimal(s.kilosTotal) || '0') + '</td></tr>' +
     '<tr class="sem-fuerte"><td>Rendimiento de la semana</td><td>' + porciento(s.rinde) + '</td></tr></tbody></table></div>' +
@@ -1525,7 +1550,7 @@ function htmlSemanal(s) {
         (t.id === 'duro' ? (t.litros === null ? '—' : t.litros.toLocaleString('es-AR')) : '<input class="sem-tipo" data-tipo="' + t.id + '" inputmode="numeric" placeholder="' + (miles(t.automatico) || '0') + '" value="' + num(t.corregido) + '">') +
         '</td><td>' + miles(t.hormas) + '</td><td>' + conDecimal(t.kilos) + '</td><td><b>' + porciento(t.rinde) + '</b></td></tr>';
     }).join('') + '</tbody></table>' +
-    '<p class="chico no-imprimir">Los litros salen de las tinas de cada tipo. Si alguna tina llevó otra cantidad, escribí los litros correctos; vacío = automático. Duro es todo lo demás.</p></div></div>' +
+    '<p class="chico no-imprimir">Si el domingo se midió el stock real, el sobrante al cierre se completa solo. Los litros salen de las tinas de cada tipo. Si alguna tina llevó otra cantidad, escribí los litros correctos; vacío = automático. Duro es todo lo demás.</p></div></div>' +
     (s.tipos[0].tinas < 0 || s.tipos[0].litros < 0 ? '<p class="msj-error">Las tinas o los litros por tipo suman más que el total: revisalos.</p>' : '') +
     (s.elaborados !== null && s.elaborados <= 0 ? '<p class="msj-error">Los litros elaborados no dan un número posible: revisá los sobrantes y las ventas.</p>' : '') +
     '</div><p class="msj-error no-imprimir" id="sem-error"></p>' +

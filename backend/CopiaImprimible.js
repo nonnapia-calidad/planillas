@@ -213,6 +213,12 @@ function documentoImprimible_(rs, logo) {
     '</body></html>';
 }
 
+function stockPdf_(s, n) {
+  var v = function (x) { return x === null ? '—' : (x < 0 ? '-' : '') + n(Math.abs(x)); };
+  return '<div class="sub">Stock de leche (litros)</div><table class="t"><thead><tr><th>Stock inicial</th><th>+ Entró</th><th>− Salidas</th><th>− Elaborados</th><th>= Calculado</th><th>Real medido</th></tr></thead><tbody><tr>' +
+    [s.inicial, s.entro, s.salio, s.elaborado, s.calculado, s.medido].map(function (x) { return '<td>' + v(x) + '</td>'; }).join('') + '</tr></tbody></table>';
+}
+
 /** Producción general: leche que entró ese día (automática) y rendimiento. */
 function lechePdf_(p) {
   if (!p) return '';
@@ -221,7 +227,7 @@ function lechePdf_(p) {
     p.tambos.map(function (t) { return '<tr><td>' + escHtml_(t.nombre) + '</td><td>' + n(t.litros) + '</td></tr>'; }).join('') +
     '</tbody><tfoot><tr><th>Total</th><td>' + n(p.leche) + '</td></tr></tfoot></table>' +
     '<div class="sub">Kilos producidos: ' + n(p.kilos) + ' · Litros elaborados: ' + n(p.litros) +
-    ' · Rendimiento: ' + (p.rinde === null ? '—' : (p.rinde * 100).toFixed(2).replace('.', ',') + '%') + '</div>';
+    ' · Rendimiento: ' + (p.rinde === null ? '—' : (p.rinde * 100).toFixed(2).replace('.', ',') + '%') + '</div>' + stockPdf_(p.stock, n);
 }
 
 /** { 'aaaa-mm-dd': html } con lo cargado cada día en una planilla. */

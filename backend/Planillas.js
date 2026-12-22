@@ -563,6 +563,7 @@ function convertirValor_(cfg, c, s, anterior) {
       if (!/^([01]?\d|2[0-3]):[0-5]\d$/.test(s)) throw errorUsuario_('"' + c.etiqueta + '" no es una hora válida');
       return s;
     case 'lista':
+      if (c.varios) return convertirVarios_(cfg, c, s, anterior);
       var permitidas = opcionesActivas_(cfg, c);
       var ok = permitidas.filter(function (o) { return o.toLowerCase() === s.toLowerCase(); })[0];
       if (ok) return ok;
@@ -577,6 +578,23 @@ function convertirValor_(cfg, c, s, anterior) {
     default: // texto y texto_largo
       return s.slice(0, 2000);
   }
+}
+
+/** "Juan, Ana": cada uno tiene que ser una opción válida (o haber estado ya en el registro); sin repetidos. */
+function convertirVarios_(cfg, c, s, anterior) {
+  var permitidas = opcionesActivas_(cfg, c).concat(partesVarios_(anterior));
+  var elegidos = [];
+  partesVarios_(s).forEach(function (x) {
+    var ok = permitidas.filter(function (o) { return o.toLowerCase() === x.toLowerCase(); })[0];
+    if (!ok) throw errorUsuario_('"' + x + '" no es una opción válida de "' + c.etiqueta + '"');
+    if (elegidos.indexOf(ok) < 0) elegidos.push(ok);
+  });
+  if (!elegidos.length && c.obligatorio) throw errorUsuario_('falta "' + c.etiqueta + '"');
+  return elegidos.join(', ');
+}
+
+function partesVarios_(v) {
+  return texto_(v).split(',').map(function (x) { return x.trim(); }).filter(String);
 }
 
 /**
@@ -689,6 +707,7 @@ function responsablesDelSector_(cfg, c, nombres) {
 function campoParaCliente_(cfg, c, usados) {
   var opciones = opcionesActivas_(cfg, c).slice();
   if (c.tipo === 'lista') {
+    if (c.varios) usados = usados.reduce(function (todos, u) { return todos.concat(partesVarios_(u)); }, []);
     usados.forEach(function (u) {
       if (u && opciones.indexOf(String(u)) < 0) opciones.push(String(u)); // valor viejo dado de baja
     });
@@ -696,7 +715,7 @@ function campoParaCliente_(cfg, c, usados) {
   return {
     id: c.id, etiqueta: c.etiqueta, tipo: c.tipo, opciones: opciones, obligatorio: c.obligatorio, grupo: c.grupo,
     suma: c.suma, min: c.min, max: c.max, decimales: c.decimales, alertaSi: c.alertaSi,
-    valorInicial: c.valorInicial, nivel: c.nivel, mostrarSi: c.mostrarSi, firmaPosterior: c.firmaPosterior, vieneDe: c.vieneDe, seccion: c.seccion,
+    valorInicial: c.valorInicial, nivel: c.nivel, mostrarSi: c.mostrarSi, firmaPosterior: c.firmaPosterior, vieneDe: c.vieneDe, seccion: c.seccion, varios: c.varios,
     fijas: c.tipo === 'lista' && !cfg.listas[c.lista] // opciones escritas en el campo (ej. "Bueno, Malo"), no una lista
   };
 }

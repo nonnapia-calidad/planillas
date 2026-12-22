@@ -468,6 +468,13 @@ function pintarPlanilla() {
   sec.addEventListener('input', alCambiarControl);
   sec.addEventListener('change', alCambiarControl);
   sec.addEventListener('click', function (ev) {
+    var sacar = ev.target.closest('.varios button');
+    if (sacar && !sacar.disabled) {
+      var caja = sacar.closest('.varios');
+      ponerVarios(caja, partesVarios(leerValor(caja)).filter(function (x) { return x !== sacar.getAttribute('data-quitar'); }));
+      alCambiarControl({ target: caja });
+      return;
+    }
     var b = ev.target.closest('.segmentado button');
     if (!b || b.disabled) return;
     var grupo = b.parentNode;
@@ -518,10 +525,13 @@ function aplicarCondiciones(tr) {
     var td = el.closest('td');
     td.classList.toggle('no-aplica', !aplica);
     if (tr.classList.contains('bloqueada')) return;
-    var controles = el.classList.contains('segmentado') ? el.querySelectorAll('button') : [el];
+    var grupo = el.classList.contains('segmentado') || el.classList.contains('varios');
+    var controles = grupo ? el.querySelectorAll('button, select') : [el];
     Array.prototype.forEach.call(controles, function (x) { x.disabled = !aplica; });
     if (!aplica && leerValor(el) !== '') {
-      if (el.classList.contains('segmentado')) { el.setAttribute('data-valor', ''); pintarSegmentado(el); } else el.value = '';
+      if (el.classList.contains('segmentado')) { el.setAttribute('data-valor', ''); pintarSegmentado(el); }
+      else if (el.classList.contains('varios')) ponerVarios(el, []);
+      else el.value = '';
     }
   });
 }
@@ -768,6 +778,7 @@ function control(c, valor, deshabilitado, esInicial) {
       return '<input' + base + ' inputmode="decimal" autocomplete="off" value="' + esc(mostrarNumero(valor)) + '"' +
         ' aria-label="' + esc(c.etiqueta) + '">';
     case 'lista':
+      if (c.varios) return variosHtml(c, valor, deshabilitado, esInicial);
       if (c.fijas && c.opciones.length && c.opciones.length <= 4 && c.opciones.join('').length <= 48) return segmentadoHtml(c, valor, dis, esInicial);
       return '<select' + base + ' aria-label="' + esc(c.etiqueta) + '"><option value="">—</option>' + c.opciones.map(function (o) {
         return '<option' + (String(o) === String(valor) ? ' selected' : '') + '>' + esc(o) + '</option>';
@@ -783,6 +794,31 @@ function control(c, valor, deshabilitado, esInicial) {
     default:
       return '<input' + base + ' value="' + esc(valor) + '">';
   }
+}
+
+/* Lista donde se puede elegir a más de uno: cada elegido es una etiqueta con ✕; se guardan separados por coma. */
+function partesVarios(v) {
+  return String(v === null || v === undefined ? '' : v).split(',').map(function (x) { return x.trim(); }).filter(Boolean);
+}
+
+function variosHtml(c, valor, deshabilitado, esInicial) {
+  var elegidos = partesVarios(valor);
+  return '<div class="varios ctl" data-campo="' + esc(c.id) + '" data-valor="' + esc(elegidos.join(', ')) + '"' +
+    (esInicial ? ' data-inicial="1"' : '') + (deshabilitado ? ' data-fijo="1"' : '') + '>' + variosDentro(c, elegidos, deshabilitado) + '</div>';
+}
+
+function variosDentro(c, elegidos, deshabilitado) {
+  return elegidos.map(function (x) {
+    return '<span class="etiqueta-persona">' + esc(x) + (deshabilitado ? '' :
+      ' <button type="button" data-quitar="' + esc(x) + '" aria-label="Quitar a ' + esc(x) + '">✕</button>') + '</span>';
+  }).join('') + (deshabilitado ? '' : '<select aria-label="' + esc(c.etiqueta) + '"><option value="">' + (elegidos.length ? '+ Agregar otro…' : '—') + '</option>' +
+    c.opciones.filter(function (o) { return elegidos.indexOf(String(o)) < 0; })
+      .map(function (o) { return '<option>' + esc(o) + '</option>'; }).join('') + '</select>');
+}
+
+function ponerVarios(el, elegidos) {
+  el.setAttribute('data-valor', elegidos.join(', '));
+  el.innerHTML = variosDentro(campoPorId(el.getAttribute('data-campo')), elegidos, el.hasAttribute('data-fijo'));
 }
 
 function segmentadoHtml(c, valor, dis, esInicial) {
@@ -811,7 +847,7 @@ function pintarSegmentado(grupo) {
 
 function leerValor(el) {
   if (!el) return '';
-  return el.classList.contains('segmentado') ? (el.getAttribute('data-valor') || '') : el.value.trim();
+  return el.classList.contains('segmentado') || el.classList.contains('varios') ? (el.getAttribute('data-valor') || '') : el.value.trim();
 }
 
 function mostrarNumero(v) {
@@ -856,6 +892,10 @@ function validarControl(el) {
 function alCambiarControl(ev) {
   var el = ev.target.closest ? ev.target.closest('.ctl') : null;
   if (!el || el.id === 'fecha') return;
+  if (ev.target.tagName === 'SELECT' && el.classList.contains('varios')) {
+    if (ev.type !== 'change' || !ev.target.value) return; // "input" y "change" llegan juntos: se toma uno solo
+    ponerVarios(el, partesVarios(leerValor(el)).concat(ev.target.value));
+  }
   el.removeAttribute('data-inicial');
   validarControl(el);
   var tr = el.closest('tr[data-item]');
@@ -1697,6 +1737,7 @@ function htmlCampos(planillaId) {
       if (c['Valor inicial'] === 'operador') det.push('Preselecciona a quien carga');
       if (c['Mostrar si']) det.push('Solo si ' + c['Mostrar si']);
       if (SI(c['Firma posterior'])) det.push('Firma posterior');
+      if (SI(c['Varios'])) det.push('Se puede elegir más de uno');
       return '<tr class="' + (activo ? '' : 'inactivo') + '"><td class="acciones">' + flechas('campo-mover', c['ID campo'], i, campos.length) + '</td>' +
         '<td><b>' + esc(c['Etiqueta']) + '</b><br><small>ID: ' + esc(c['ID campo']) + '</small></td>' +
         '<td>' + esc(tipos[c['Tipo']] || c['Tipo']) + '</td><td>' + esc(c['Obligatorio'] || 'NO') + '</td>' +
@@ -1723,6 +1764,7 @@ function formularioCampo(c) {
     '<input name="lista" list="lista-listas" value="' + esc(c['Lista o valores']) + '"><datalist id="lista-listas">' +
     E.config.listas.map(function (l) { return '<option value="' + esc(l.nombre) + '">'; }).join('') + '</datalist></label>' +
     '<label class="check"><input type="checkbox" name="valorInicial"' + (c['Valor inicial'] === 'operador' ? ' checked' : '') + '> Preseleccionar a la persona que está cargando (para listas de personas)</label>' +
+    '<label class="check"><input type="checkbox" name="varios"' + (SI(c['Varios']) ? ' checked' : '') + '> Se puede elegir más de uno</label>' +
     '<label class="check"><input type="checkbox" name="firmaPosterior"' + (SI(c['Firma posterior']) ? ' checked' : '') + '> Es una firma que se puede completar después (ej. Jefe de planta): firma quien pone su PIN</label></div>' +
     (buscarPlanillaCfg(planillaId) && buscarPlanillaCfg(planillaId)['Forma'] === 'control'
       ? '<label>Sección <span class="chico">(título que agrupa los ítems, ej. "Equipo", "Infraestructura", "Utensilios")</span><input name="seccion" value="' + esc(c['Sección']) + '"></label>' : '') +
@@ -1762,7 +1804,7 @@ function formularioCampo(c) {
           planilla: planillaId, id: nuevo ? '' : c['ID campo'], etiqueta: f.etiqueta.value, tipo: f.tipo.value, lista: f.lista.value,
           obligatorio: f.obligatorio.value === 'UNO' ? 'Uno de: ' + f.grupo.value.trim() : f.obligatorio.value,
           min: f.min.value, max: f.max.value, decimales: f.decimales.value, suma: f.suma.checked, alertaSi: f.alertaSi.value,
-          valorInicial: f.valorInicial.checked ? 'operador' : '', firmaPosterior: f.firmaPosterior.checked,
+          valorInicial: f.valorInicial.checked ? 'operador' : '', firmaPosterior: f.firmaPosterior.checked, varios: f.varios.checked,
           mostrarSi: f.condCampo.value ? f.condCampo.value + ' = ' + f.condValor.value.trim() : '',
           nivel: f.nivel ? f.nivel.value : '', seccion: f.seccion ? f.seccion.value : ''
         }, m);

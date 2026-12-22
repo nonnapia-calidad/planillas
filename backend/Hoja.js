@@ -17,7 +17,7 @@ var CABECERAS = {
     'Edición compartida', 'Nombre del detalle', 'Nombre de la lista', 'Imprimir como ficha', 'Firmas al imprimir', 'Grupo', 'Pestaña', 'Vista'],
   Config_Campos: ['ID planilla', 'ID campo', 'Etiqueta', 'Tipo', 'Lista o valores', 'Obligatorio',
     'Suma total', 'Mínimo', 'Máximo', 'Decimales', 'Alerta si', 'Valor inicial', 'Nivel', 'Orden', 'Activo',
-    'Mostrar si', 'Firma posterior', 'Viene de', 'Sección'],
+    'Mostrar si', 'Firma posterior', 'Viene de', 'Sección', 'Varios'],
   Listas: ['Lista', 'ID', 'Nombre', 'Activo', 'Orden'],
   Usuarios: ['ID', 'Nombre', 'Rol', 'Email', 'Activo', 'PIN (protegido)', 'Creado el', 'Modificado el', 'Sectores'],
   Dispositivos: ['Email', 'Sector', 'Descripción', 'Activo', 'Creado el'],
@@ -179,6 +179,7 @@ function config_() {
       orden: Number(c['Orden']) || 999, activo: esSi_(c['Activo']),
       mostrarSi: condicion_(c['Mostrar si']), firmaPosterior: esSi_(c['Firma posterior']),
       vieneDe: texto_(c['Viene de']),
+      varios: esSi_(c['Varios']) && texto_(c['Tipo']).toLowerCase() === 'lista', // se puede elegir más de uno (se guardan separados por coma)
       seccion: texto_(c['Sección']) // título que agrupa campos en las listas de control (ej. "Equipo", "Infraestructura")
     };
   }).filter(function (c) { return c.planilla && c.id; });

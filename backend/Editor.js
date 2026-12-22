@@ -189,6 +189,7 @@ function accAdminGuardarCampo_(p) {
     'Mostrar si': mostrarSi, 'Firma posterior': p.firmaPosterior ? 'SÍ' : 'NO',
     'Sección': texto_(p.seccion).replace(/\s+/g, ' ').slice(0, 60)
   };
+  if (p.varios !== undefined) datos['Varios'] = p.varios && tipo === 'lista' ? 'SÍ' : 'NO';
   if (actual) {
     var viejo = texto_(actual['Etiqueta']);
     if (viejo !== etiqueta) {

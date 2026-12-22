@@ -213,6 +213,17 @@ function documentoImprimible_(rs, logo) {
     '</body></html>';
 }
 
+/** Producción general: leche que entró ese día (automática) y rendimiento. */
+function lechePdf_(p) {
+  if (!p) return '';
+  var n = function (x) { return String(Math.round(x)).replace(/\B(?=(\d{3})+(?!\d))/g, '.'); };
+  return '<div class="sub">Ingreso de leche del día (litros)</div><table class="t"><thead><tr><th>Tambo</th><th>Litros</th></tr></thead><tbody>' +
+    p.tambos.map(function (t) { return '<tr><td>' + escHtml_(t.nombre) + '</td><td>' + n(t.litros) + '</td></tr>'; }).join('') +
+    '</tbody><tfoot><tr><th>Total</th><td>' + n(p.leche) + '</td></tr></tfoot></table>' +
+    '<div class="sub">Kilos producidos: ' + n(p.kilos) + ' · Litros elaborados: ' + n(p.litros) +
+    ' · Rendimiento: ' + (p.rinde === null ? '—' : (p.rinde * 100).toFixed(2).replace('.', ',') + '%') + '</div>';
+}
+
 /** { 'aaaa-mm-dd': html } con lo cargado cada día en una planilla. */
 function cuerposDelDia_(r) {
   var pl = r.planilla;
@@ -303,7 +314,7 @@ function cuerposDelDia_(r) {
           return '<tr>' + cLis.map(function (c) { return '<td>' + escHtml_(valorParaPapel_(c, l[c.id])) + '</td>'; }).join('') + '</tr>';
         }).join('') + '</tbody></table>'
       : '';
-    resultado[dia.fecha] = datosDia(encArriba, dia.encabezado) + lista + cuerpo + datosDia(encAbajo, dia.encabezado);
+    resultado[dia.fecha] = lechePdf_(dia.produccion) + datosDia(encArriba, dia.encabezado) + lista + cuerpo + datosDia(encAbajo, dia.encabezado);
   });
   return resultado;
 }

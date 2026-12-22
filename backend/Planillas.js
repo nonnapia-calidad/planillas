@@ -154,6 +154,8 @@ function accAbrirPlanilla_(p, ses) {
     encabezado: encabezado, lista: lista,
     // R-010: lo que sigue en las piletas (de cualquier día), para el mapa
     enSalmuera: pl.vista === VISTA_MAPA_SALADO ? quesosEnSalmuera_(pl, camposFila, hoyClave_()) : null,
+    // Producción general: la leche que entró ese día (sale sola de la R-001 / R-002) y el rendimiento del día
+    produccion: pl.id === PLANILLA_PRODUCCION ? resumenDelDia_(cfg, clave, filas, encabezado) : null,
     puedeCargar: esHoy || (esAdmin_(op, ses) && abierto),
     cerrado: !abierto, reapertura: reapertura, puedeReabrir: !abierto && esAdmin_(op, ses)
   };

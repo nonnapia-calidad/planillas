@@ -444,6 +444,7 @@ function pintarPlanilla() {
     cierreHtml() +
     '<div id="banner-alerta"></div>' +
     mapaPiletasHtml() +
+    lecheDelDiaHtml(d.produccion) +
     '<div class="tabla-envoltorio"><table class="tabla-planilla"><thead><tr><th class="col-item">' + esc(esLibre ? 'N°' : pl.etiquetaItem) + '</th>' +
     cols.map(function (c) {
       if (c === 'detalle') return '<th class="col-detalle">' + esc(pl.nombreDetalle) + '</th>';
@@ -494,6 +495,18 @@ function pintarPlanilla() {
   $app.querySelectorAll('.ctl').forEach(function (el) { validarControl(el); });
   $app.querySelectorAll('tbody tr[data-item]').forEach(aplicarCondiciones);
   recalcular();
+}
+
+/** Producción general: la leche que entró ese día (sale sola de lo que carga Recibo) y el rendimiento del día. */
+function lecheDelDiaHtml(p) {
+  if (!p) return '';
+  return '<div class="leche-dia"><h3>Ingreso de leche del día <span class="opcional">(se completa solo con lo que carga Recibo)</span></h3>' +
+    (p.tambos.length
+      ? '<div class="leche-tambos">' + p.tambos.map(function (t) { return '<div><span>' + esc(t.nombre) + '</span><b>' + miles(t.litros) + '</b></div>'; }).join('') + '</div>' +
+        '<p class="leche-total">Total: <b>' + miles(p.leche) + ' litros</b></p>'
+      : '<p class="chico">Recibo todavía no cargó leche para este día.</p>') +
+    '<p class="rinde-dia">Kilos producidos: <b>' + (conDecimal(p.kilos) || '—') + '</b> · Litros elaborados: <b>' + (miles(p.litros) || '—') + '</b> · Rendimiento: <b>' + porciento(p.rinde) + '</b>' +
+    '<br><span class="chico">Se calcula al guardar, con las hormas y las tinas.</span></p></div>';
 }
 
 /** Fila vacía para un registro libre nuevo. */
@@ -1278,6 +1291,14 @@ function valorImpreso(c, v) {
   return String(v);
 }
 
+function lecheImpresa(p) {
+  if (!p) return '';
+  return '<div class="imp-subtitulo">Ingreso de leche del día (litros)</div><div class="leche-tambos imp-leche">' +
+    p.tambos.map(function (t) { return '<div><span>' + esc(t.nombre) + '</span><b>' + miles(t.litros) + '</b></div>'; }).join('') +
+    '</div><div class="imp-datos"><span><b>Total leche:</b> ' + (miles(p.leche) || '0') + '</span><span><b>Kilos producidos:</b> ' + (conDecimal(p.kilos) || '0') +
+    '</span><span><b>Litros elaborados:</b> ' + (miles(p.litros) || '0') + '</span><span><b>Rendimiento:</b> ' + porciento(p.rinde) + '</span></div>';
+}
+
 /** Arma el contenido de cada día de una planilla: { 'aaaa-mm-dd': html }. */
 function cuerposPorDia(r) {
   var pl = r.planilla;
@@ -1355,7 +1376,7 @@ function cuerposPorDia(r) {
           return '<tr>' + cLis.map(function (c) { return '<td>' + esc(valorImpreso(c, l[c.id])) + '</td>'; }).join('') + '</tr>';
         }).join('') + '</tbody></table>'
       : '';
-    return datosDia(encArriba, dia.encabezado) +
+    return lecheImpresa(dia.produccion) + datosDia(encArriba, dia.encabezado) +
       (lista ? '<div class="imp-subtitulo">' + esc(pl.nombreLista) + '</div>' + lista : '') +
       tabla + datosDia(encAbajo, dia.encabezado);
   });
@@ -1478,40 +1499,50 @@ function htmlSemanal(s) {
     (s.sinPeso.length ? '<p class="aviso-inf no-imprimir">Falta el peso por horma de: <b>' + esc(s.sinPeso.join(' · ')) + '</b>. Sus kilos no se están sumando. Agregalo en 📝 Listas → Kilos por horma, escrito como "PRODUCTO = 3,5".</p>' : '') +
     '<div class="semanal"><h3 class="sem-titulo">Producción semanal: del ' + esc(fechaCorta(s.desde)) + ' al ' + esc(fechaCorta(s.hasta)) + '</h3>' +
 
-    '<h4>Ingreso de leche (litros)</h4><div class="tabla-envoltorio"><table class="sem-tabla"><thead><tr><th>Tambo</th>' + titulos + '<th>Total</th><th>Promedio</th></tr></thead><tbody>' +
-    (s.tambos.map(function (t) { return '<tr><td>' + esc(t.nombre) + '</td>' + celdas(t.dias) + '<td><b>' + miles(t.total) + '</b></td><td>' + miles(t.promedio) + '</td></tr>'; }).join('') || vacia(10, 'Sin leche cargada en la R-001 / R-002 esta semana.')) +
-    '</tbody><tfoot><tr><td>TOTAL</td>' + celdas(s.lechePorDia) + '<td>' + miles(s.entrada) + '</td><td></td></tr></tfoot></table></div>' +
+    '<h4>Ingreso de leche (litros)</h4><div class="tabla-envoltorio"><table class="sem-tabla"><thead><tr><th>Tambo</th>' + titulos + '<th>Total</th><th>Días</th><th>Promedio</th></tr></thead><tbody>' +
+    (s.tambos.map(function (t) { return '<tr><td>' + esc(t.nombre) + '</td>' + celdas(t.dias) + '<td><b>' + miles(t.total) + '</b></td><td>' + s.diasConLeche + '</td><td>' + miles(t.promedio) + '</td></tr>'; }).join('') || vacia(11, 'Sin leche cargada en la R-001 / R-002 esta semana.')) +
+    '</tbody><tfoot><tr><td>TOTAL</td>' + celdas(s.lechePorDia) + '<td>' + miles(s.entrada) + '</td><td></td><td></td></tr></tfoot></table></div>' +
 
     '<h4>Producción (hormas)</h4><div class="tabla-envoltorio"><table class="sem-tabla"><thead><tr><th>Producto</th>' + titulos + '<th>Total</th><th>Kg por horma</th><th>Kilos</th></tr></thead><tbody>' +
     (s.productos.map(function (x) { return '<tr><td>' + esc(x.nombre) + '</td>' + celdas(x.dias) + '<td><b>' + miles(x.total) + '</b></td><td>' + (x.peso === null ? '⚠ falta' : esc(String(x.peso).replace('.', ','))) + '</td><td>' + conDecimal(x.kilos) + '</td></tr>'; }).join('') || vacia(11, 'Sin producción cargada esta semana.')) +
     '</tbody><tfoot><tr><td>TOTAL</td>' + celdas(s.hormasPorDia) + '<td>' + miles(s.hormasTotal) + '</td><td></td><td>' + conDecimal(s.kilosTotal) + '</td></tr></tfoot></table></div>' +
 
-    '<h4>Rinde por día</h4><div class="tabla-envoltorio"><table class="sem-tabla"><thead><tr><th></th>' + titulos + '</tr></thead><tbody>' +
+    '<h4>Rendimiento por día</h4><div class="tabla-envoltorio"><table class="sem-tabla"><thead><tr><th></th>' + titulos + '</tr></thead><tbody>' +
     '<tr><td>Kilos</td>' + celdas(s.kilosPorDia, conDecimal) + '</tr><tr><td>Tinas elaboradas</td>' + celdas(s.tinasPorDia) + '</tr>' +
-    '<tr><td>Litros elaborados (' + miles(s.litrosTina) + ' por tina)</td>' + celdas(s.litrosPorDia) + '</tr><tr><td><b>Rinde (kg / litro)</b></td>' + celdas(s.rindePorDia, porciento) + '</tr></tbody></table></div>' +
+    '<tr><td>Litros elaborados (' + miles(s.litrosTina) + ' por tina)</td>' + celdas(s.litrosPorDia) + '</tr><tr><td><b>Rendimiento (kg / litro)</b></td>' + celdas(s.rindePorDia, porciento) + '</tr></tbody></table></div>' +
 
-    '<h4>Balance de la semana</h4><table class="sem-tabla sem-balance"><tbody>' +
+    '<div class="sem-columnas"><div><h4>Balance de la semana</h4><table class="sem-tabla sem-balance"><tbody>' +
     '<tr><td>Sobrante de la semana anterior</td><td>' + (s.anteriorAutomatico ? miles(s.anterior) || '0' : '<input id="sem-anterior" inputmode="numeric" value="' + num(s.anterior) + '">') + '</td></tr>' +
     '<tr><td>+ Leche que entró</td><td>' + (miles(s.entrada) || '0') + '</td></tr>' +
-    s.ventas.map(function (v) { return '<tr><td>− Venta de leche ' + esc(v.fecha.slice(8) + '/' + v.fecha.slice(5, 7)) + ' · ' + esc(v.comprador) + '</td><td>' + miles(v.litros) + '</td></tr>'; }).join('') +
+    s.ventas.map(function (v) { return '<tr><td>− Salida de leche ' + esc(v.fecha.slice(8) + '/' + v.fecha.slice(5, 7)) + ' · ' + esc(v.comprador) + '</td><td>' + miles(v.litros) + '</td></tr>'; }).join('') +
     '<tr><td>− Sobrante al cierre de la semana</td><td><input id="sem-sobrante" inputmode="numeric" value="' + num(s.sobrante) + '"></td></tr>' +
     '<tr class="sem-fuerte"><td>= Litros elaborados</td><td>' + (s.elaborados === null ? '—' : s.elaborados.toLocaleString('es-AR')) + '</td></tr>' +
     '<tr><td>Kilos producidos</td><td>' + (conDecimal(s.kilosTotal) || '0') + '</td></tr>' +
-    '<tr class="sem-fuerte"><td>Rinde de la semana</td><td>' + porciento(s.rinde) + '</td></tr></tbody></table>' +
+    '<tr class="sem-fuerte"><td>Rendimiento de la semana</td><td>' + porciento(s.rinde) + '</td></tr></tbody></table></div>' +
+    '<div><h4>Rendimiento por tipo</h4><table class="sem-tabla sem-balance"><thead><tr><th>Tipo</th><th>Tinas</th><th>Litros</th><th>Hormas</th><th>Kilos</th><th>Rendimiento</th></tr></thead><tbody>' +
+    s.tipos.map(function (t) {
+      return '<tr><td>' + esc(t.nombre) + '</td><td>' + (t.tinas ? mostrarNumero(t.tinas) : '') + '</td><td>' +
+        (t.id === 'duro' ? (t.litros === null ? '—' : t.litros.toLocaleString('es-AR')) : '<input class="sem-tipo" data-tipo="' + t.id + '" inputmode="numeric" placeholder="' + (miles(t.automatico) || '0') + '" value="' + num(t.corregido) + '">') +
+        '</td><td>' + miles(t.hormas) + '</td><td>' + conDecimal(t.kilos) + '</td><td><b>' + porciento(t.rinde) + '</b></td></tr>';
+    }).join('') + '</tbody></table>' +
+    '<p class="chico no-imprimir">Los litros salen de las tinas de cada tipo. Si alguna tina llevó otra cantidad, escribí los litros correctos; vacío = automático. Duro es todo lo demás.</p></div></div>' +
+    (s.tipos[0].tinas < 0 || s.tipos[0].litros < 0 ? '<p class="msj-error">Las tinas o los litros por tipo suman más que el total: revisalos.</p>' : '') +
     (s.elaborados !== null && s.elaborados <= 0 ? '<p class="msj-error">Los litros elaborados no dan un número posible: revisá los sobrantes y las ventas.</p>' : '') +
     '</div><p class="msj-error no-imprimir" id="sem-error"></p>' +
-    '<div class="no-imprimir"><button class="boton principal" data-accion="sem-guardar">💾 Guardar sobrante</button>' +
-    (s.elaborados === null ? ' <span class="chico">Completá los sobrantes para que calcule los litros elaborados y el rinde.</span>' : '') + '</div>';
+    '<div class="no-imprimir"><button class="boton principal" data-accion="sem-guardar">💾 Guardar</button>' +
+    (s.elaborados === null ? ' <span class="chico">Completá los sobrantes para que calcule los litros elaborados y el rendimiento.</span>' : '') + '</div>';
 }
 
 function guardarSobrante(b) {
   var ant = document.getElementById('sem-anterior');
+  var tipos = {};
+  document.querySelectorAll('.sem-tipo').forEach(function (i) { tipos[i.getAttribute('data-tipo')] = i.value.trim(); });
   b.disabled = true; b.textContent = 'Guardando…';
-  api('adminGuardarSobrante', { semana: E.sem.desde, anterior: ant ? ant.value.trim() : '', sobrante: document.getElementById('sem-sobrante').value.trim() })
+  api('adminGuardarSobrante', { semana: E.sem.desde, litrosTipo: tipos, anterior: ant ? ant.value.trim() : '', sobrante: document.getElementById('sem-sobrante').value.trim() })
     .then(function (d) { E.sem = d; pintarAdmin('semanal'); aviso('Guardado ✓', 'ok'); })
     .catch(function (err) {
       if (err.codigo === 'SESION' || err.codigo === 'DENEGADO' || err.codigo === 'PERMISO') return manejarError(err);
-      b.disabled = false; b.textContent = '💾 Guardar sobrante';
+      b.disabled = false; b.textContent = '💾 Guardar';
       document.getElementById('sem-error').textContent = err.message;
     });
 }

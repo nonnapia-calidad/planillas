@@ -355,3 +355,13 @@ tr.anulada > th, tr.anulada > td:not(.col-estado) { color: var(--gris); text-dec
   .semanal .tabla-envoltorio { overflow: visible; border: 0; }
   .sem-balance input { border: 0; background: none; padding: 0; font-size: inherit; height: auto; min-height: 0; }
 }
+.sem-columnas { display: flex; flex-wrap: wrap; gap: 8px 28px; align-items: flex-start; }
+@media print { .sem-balance input::placeholder { color: inherit; opacity: 1; } }
+
+/* Producción general: ingreso de leche automático */
+.leche-dia { border: 1px solid var(--borde); border-radius: 10px; background: #fff; padding: 8px 14px; margin: 10px 0; }
+.leche-dia h3 { margin: 4px 0 8px; }
+.leche-tambos { columns: 3 220px; column-gap: 26px; }
+.leche-tambos > div { display: flex; justify-content: space-between; gap: 10px; border-bottom: 1px dotted var(--borde); padding: 4px 0; break-inside: avoid; }
+.imp-leche { font-size: 0.8rem; }
+.leche-total, .rinde-dia { margin: 8px 0 4px; }

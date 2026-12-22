@@ -133,6 +133,11 @@ function actualizarCampos_(cambios) {
     if (!f) return;
     Object.keys(cambio.datos).forEach(function (col) {
       if (!(col in mc.mapa) || texto_(f[col]) === String(cambio.datos[col])) return;
+      if (col === 'Etiqueta') { // la columna de la hoja de registros se llama igual que el campo
+        var pl = leerTabla_(HOJAS.PLANILLAS).filter(function (x) { return texto_(x['ID']) === cambio.planilla; })[0];
+        var sufijo = { fila: '', encabezado: '_Encabezado', detalle: SUFIJO.detalle, lista: SUFIJO.lista }[nivelCampo_(f['Nivel'])];
+        if (pl) renombrarColumna_(texto_(pl['Hoja de registros']) + sufijo, texto_(f[col]), cambio.datos[col]);
+      }
       sh.getRange(f._fila, mc.mapa[col] + 1).setValue(cambio.datos[col]);
       Logger.log(cambio.planilla + ' – ' + cambio.campo + ': "' + col + '" = ' + cambio.datos[col]);
     });

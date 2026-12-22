@@ -650,11 +650,28 @@ function opcionesActivas_(cfg, c) {
   if (c.tipo !== 'lista') return TIPOS_OPCIONES[c.tipo] || [];
   if (cfg.listas[c.lista]) {
     var nombres = cfg.listas[c.lista].filter(function (i) { return i.activo; }).map(function (i) { return i.nombre; });
-    return c.lista === 'Responsables' ? responsablesDelSector_(cfg, c, nombres) : nombres;
+    if (c.lista === 'Responsables') return responsablesDelSector_(cfg, c, nombres);
+    if (c.lista === 'Empleados') return empleadosYResponsables_(cfg, c, nombres);
+    return nombres;
   }
   // Valores fijos separados por coma ("Bueno, Malo"); si no tiene comas es una lista todavía vacía.
   if (c.lista.indexOf(',') < 0) return [];
   return c.lista.split(',').map(function (x) { return x.trim(); }).filter(String);
+}
+
+/** Empleados (no usan la app, no tienen PIN) más los responsables del sector, en orden alfabético.
+ *  Si alguien está en las dos listas aparece una sola vez, aunque el nombre esté escrito en otro orden o con minúsculas. */
+function empleadosYResponsables_(cfg, c, empleados) {
+  var clave = function (n) {
+    return n.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().split(/\s+/).filter(String).sort().join(' ');
+  };
+  var responsables = (cfg.listas['Responsables'] || []).filter(function (i) { return i.activo; }).map(function (i) { return i.nombre; });
+  var vistos = {};
+  return empleados.concat(responsablesDelSector_(cfg, c, responsables)).filter(function (n) {
+    var k = clave(n);
+    if (vistos[k]) return false;
+    return (vistos[k] = true);
+  }).sort(function (a, b) { return a.localeCompare(b, 'es'); });
 }
 
 /** Responsables: solo las personas activas del sector de la planilla (o con "Todos").

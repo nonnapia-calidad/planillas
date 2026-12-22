@@ -182,13 +182,20 @@ function funesilDesdeExcel_(base64) {
   var res = [];
   filas.slice(iTitulos + 1).forEach(function (f) {
     var id = texto_(f[0]);
-    if (!/^\d+$/.test(id)) return; // filas vacías u otras muestras
-    var r = { numero: String(Number(id)) };
+    if (!id) return;
+    var r = { numero: numeroFunesil_(id) || id }; // si no se entiende queda como vino: la pantalla avisa que no lleva informe
     COLUMNAS.forEach(function (c) { r[c[0]] = c[0] in cols ? texto_(f[cols[c[0]]]) : ''; });
+    if (COLUMNAS.every(function (c) { return !r[c[0]]; })) return; // una nota al pie, sin resultados
     res.push(r);
   });
   if (!res.length) throw errorUsuario_('El Excel de Funesil no tiene resultados de tambos.');
   return res;
+}
+
+/** Número de tambo como lo escriba Funesil: "1", "01", "Nº1", "n° 1", "N 1", "Nro. 1", "Tambo Nº 1"… Vacío si no se entiende. */
+function numeroFunesil_(v) {
+  var m = texto_(v).match(/^(?:tambo\s*)?(?:n(?:ro|[uú]m(?:ero)?)?\s*\.?\s*[º°ªo]?\s*\.?)?\s*[:\-]?\s*(\d+)$/i);
+  return m ? String(Number(m[1])) : '';
 }
 
 function normalizarTitulo_(v) {

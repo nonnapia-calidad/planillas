@@ -1529,7 +1529,7 @@ function htmlSemanal(s) {
 
     '<h4>Rendimiento por día</h4><div class="tabla-envoltorio"><table class="sem-tabla"><thead><tr><th></th>' + titulos + '</tr></thead><tbody>' +
     '<tr><td>Kilos</td>' + celdas(s.kilosPorDia, conDecimal) + '</tr><tr><td>Tinas elaboradas</td>' + celdas(s.tinasPorDia) + '</tr>' +
-    '<tr><td>Litros elaborados (' + miles(s.litrosTina) + ' por tina)</td>' + celdas(s.litrosPorDia) + '</tr><tr><td><b>Rendimiento (kg / litro)</b></td>' + celdas(s.rindePorDia, porciento) + '</tr></tbody></table></div>' +
+    '<tr><td>Litros elaborados</td>' + celdas(s.litrosPorDia) + '</tr><tr><td><b>Rendimiento (kg / litro)</b></td>' + celdas(s.rindePorDia, porciento) + '</tr></tbody></table></div>' +
 
     '<h4>Stock de leche por día (litros)</h4><div class="tabla-envoltorio"><table class="sem-tabla"><thead><tr><th></th>' + titulos + '</tr></thead><tbody>' +
     [['Stock inicial', 'inicial'], ['+ Leche que entró', 'entro'], ['− Salidas de leche', 'salio'], ['− Elaborados en tinas', 'elaborado'], ['= Stock calculado', 'calculado'], ['Stock real medido', 'medido']].map(function (f) {

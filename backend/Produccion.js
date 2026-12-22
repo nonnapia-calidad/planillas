@@ -5,7 +5,8 @@
  *  - los pesos de la lista "Kilos por horma" ("SARDO = 3.3") y "LITROS POR TINA = 3000" de esa misma lista.
  * Lo único que se escribe es la leche sobrante al cierre de la semana (hoja "Produccion_semanal").
  *   Litros elaborados = sobrante anterior + leche que entró − ventas − sobrante.
- * Stock de leche de cada día = stock del día anterior + lo que entró − salidas − tinas × litros por tina.
+ * Litros elaborados de un día = tinas × litros por tina, salvo que se haya escrito el total real (tinas de otra medida).
+ * Stock de leche de cada día = stock del día anterior + lo que entró − salidas − litros elaborados.
  *   Si ese día se midió el stock real (o se cargó el sobrante de la semana), al otro día se arranca de ese número.
  */
 
@@ -157,6 +158,11 @@ function revisarFechasSalida_(lineas) {
   });
 }
 
+/** Litros elaborados de un día: el total escrito o, si está vacío, tinas × litros por tina. */
+function litrosElaborados_(valores, litrosTina) {
+  return typeof valores.litros_reales === 'number' ? valores.litros_reales : (Number(valores.tinas) || 0) * litrosTina;
+}
+
 /** Stock real medido por día, según "Producción general": { fecha: litros }. */
 function stockMedido_(encabezados) {
   var res = {};
@@ -183,8 +189,9 @@ function sobranteDe_(cfg, guardadas, lunes) {
  */
 function stockDeLeche_(cfg, desde, hasta) {
   var enc = encabezadosProduccion_(cfg, '2000-01-01', hasta);
-  var tinas = {}, cierres = stockMedido_(enc), guardadas = semanasGuardadas_();
-  enc.forEach(function (e) { if (e.estado !== 'Anulado') tinas[e.clave] = Number(e.valores.tinas) || 0; });
+  var litrosTina = kilosPorHorma_(cfg)['litros por tina'] || 3000;
+  var elaborado = {}, cierres = stockMedido_(enc), guardadas = semanasGuardadas_();
+  enc.forEach(function (e) { if (e.estado !== 'Anulado') elaborado[e.clave] = litrosElaborados_(e.valores, litrosTina); });
   Object.keys(guardadas).forEach(function (l) {
     if (guardadas[l].sobrante !== '') cierres[sumarDias_(l, 6)] = Number(guardadas[l].sobrante);
   });
@@ -195,10 +202,9 @@ function stockDeLeche_(cfg, desde, hasta) {
   var previo = Object.keys(cierres).filter(function (k) { return k < desde; }).sort().pop();
   var arranque = previo ? sumarDias_(previo, 1) : desde;
   var leche = litrosPorTambo_(cfg, arranque, hasta), salidas = salidasDeLeche_(cfg, arranque, hasta);
-  var litrosTina = kilosPorHorma_(cfg)['litros por tina'] || 3000;
   var stock = previo ? cierres[previo] : null, dias = {};
   for (var k = arranque; k <= hasta; k = sumarDias_(k, 1)) {
-    var d = { inicial: stock, entro: 0, salio: 0, elaborado: (tinas[k] || 0) * litrosTina, calculado: null, medido: cierres[k] === undefined ? null : cierres[k] };
+    var d = { inicial: stock, entro: 0, salio: 0, elaborado: elaborado[k] || 0, calculado: null, medido: cierres[k] === undefined ? null : cierres[k] };
     Object.keys(leche).forEach(function (t) { d.entro += leche[t][k] || 0; });
     salidas.forEach(function (s) { if (s.fecha === k) d.salio += s.litros; });
     if (stock !== null) d.calculado = stock + d.entro - d.salio - d.elaborado;
@@ -217,7 +223,7 @@ function resumenDelDia_(cfg, clave, filas, encabezado, stock) {
   tambos.sort(function (a, b) { return lugarEn_(a.nombre, orden) - lugarEn_(b.nombre, orden) || a.nombre.localeCompare(b.nombre, 'es'); });
   var kilos = kilosPorHorma_(cfg);
   var kg = filas.reduce(function (s, f) { return f.estado === 'Anulado' ? s : s + (Number(f.valores.hormas) || 0) * (kilos[f.item.toLowerCase()] || 0); }, 0);
-  var elaborados = (encabezado ? Number(encabezado.valores.tinas) || 0 : 0) * (kilos['litros por tina'] || 3000);
+  var elaborados = encabezado ? litrosElaborados_(encabezado.valores, kilos['litros por tina'] || 3000) : 0;
   return { stock: stock.dias[clave], tambos: tambos, leche: tambos.reduce(function (s, t) { return s + t.litros; }, 0), kilos: kg, litros: elaborados, rinde: kg && elaborados ? kg / elaborados : null };
 }
 
@@ -244,7 +250,8 @@ function produccionSemanal_(cfg, lunes) {
 
   // Producción
   var pl = cfg.planillas.filter(function (x) { return x.id === PLANILLA_PRODUCCION; })[0];
-  var hormas = {}, tinas = {}, ventas = salidasDeLeche_(cfg, lunes, domingo);
+  var kilos = kilosPorHorma_(cfg), litrosTina = kilos['litros por tina'] || 3000;
+  var hormas = {}, tinas = {}, elaboradoDia = {}, ventas = salidasDeLeche_(cfg, lunes, domingo);
   if (pl) {
     leerEntre_(pl.hoja, lunes, domingo, pl, camposDe_(cfg, pl.id, 'fila')).forEach(function (f) {
       if (f.estado === 'Anulado') return;
@@ -253,9 +260,10 @@ function produccionSemanal_(cfg, lunes) {
     leerEntre_(pl.hoja + '_Encabezado', lunes, domingo, null, camposDe_(cfg, pl.id, 'encabezado')).forEach(function (e) {
       if (e.estado === 'Anulado') return;
       tinas[e.clave] = Number(e.valores.tinas) || 0;
+      elaboradoDia[e.clave] = litrosElaborados_(e.valores, litrosTina);
     });
   }
-  var kilos = kilosPorHorma_(cfg), sinPeso = [];
+  var sinPeso = [];
   var ordenProd = (cfg.listas['Productos'] || []).map(function (x) { return x.nombre; });
   var productos = Object.keys(hormas).map(function (n) {
     var d = porDia(hormas[n]), peso = kilos[n.toLowerCase()], t = total(d);
@@ -264,10 +272,9 @@ function produccionSemanal_(cfg, lunes) {
   }).filter(function (x) { return x.total; });
   productos.sort(function (a, b) { return lugar(a.nombre, ordenProd) - lugar(b.nombre, ordenProd); });
 
-  var litrosTina = kilos['litros por tina'] || 3000;
   var kilosDia = dias.map(function (k, j) { return productos.reduce(function (a, x) { return a + x.dias[j] * (x.peso || 0); }, 0); });
   var tinasDia = porDia(tinas);
-  var litrosDia = tinasDia.map(function (t) { return t * litrosTina; });
+  var litrosDia = porDia(elaboradoDia);
 
   // Balance de leche
   var guardadas = semanasGuardadas_();

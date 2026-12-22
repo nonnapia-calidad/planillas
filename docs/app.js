@@ -2064,7 +2064,8 @@ function htmlListas() {
   return '<p>Listas de opciones que usan las planillas (tambos, silos, tratamientos…). Un ítem dado de baja deja de aparecer en los registros nuevos; los viejos conservan su nombre.</p>' +
     '<div class="barra-lista"><label>Lista <select id="lista-sel">' + c.listas.map(function (l) {
       return '<option' + (l.nombre === E.listaSel ? ' selected' : '') + '>' + esc(l.nombre) + '</option>'; }).join('') + '</select></label>' +
-    '<button class="boton secundario" data-accion="lista-nueva">+ Nueva lista</button></div>' +
+    '<button class="boton secundario" data-accion="lista-nueva">+ Nueva lista</button>' +
+    (lista && !lista.fija ? '<button class="boton secundario" data-accion="lista-renombrar">✏ Cambiar nombre</button>' : '') + '</div>' +
     (E.listaSel === 'Responsables' ? '<p class="msj">Las personas que das de alta en "Personas" se suman solas a esta lista.</p>' : '') +
     (lista ? '<button class="boton principal" data-accion="item-nuevo">+ Agregar a ' + esc(lista.nombre) + '</button>' : '') +
     '<div class="tabla-envoltorio"><table class="tabla-admin"><thead><tr><th>Orden</th><th>Nombre</th><th>Estado</th><th></th></tr></thead><tbody>' +
@@ -2075,6 +2076,30 @@ function htmlListas() {
         '<button class="boton chico-b ' + (it.activo ? 'peligro' : '') + '" data-accion="item-activar" data-id="' + esc(it.id) + '">' + (it.activo ? 'Dar de baja' : 'Reactivar') + '</button>' +
         '</td></tr>';
     }).join('') || '<tr><td colspan="4">La lista está vacía.</td></tr>') + '</tbody></table></div>';
+}
+
+function formularioRenombrarLista() {
+  var viejo = E.listaSel;
+  var usan = E.config.campos.filter(function (c) { return c['Tipo'] === 'lista' && c['Lista o valores'] === viejo; }).map(function (c) {
+    var p = E.config.planillas.filter(function (x) { return x['ID'] === c['ID planilla']; })[0];
+    return (p ? p['Nombre'] : c['ID planilla']) + ' – ' + c['Etiqueta'];
+  });
+  modal('<h2>Cambiar nombre de la lista</h2><form class="formulario">' +
+    '<label>Nombre<input name="nombre" required maxlength="60" value="' + esc(viejo) + '"></label>' +
+    (usan.length ? '<p class="chico">La usan: ' + esc(usan.join(', ')) + '. Siguen conectadas con el nombre nuevo.</p>' : '') +
+    '<p class="chico">Este nombre se ve solo acá. El título que se ve en la tablet se cambia en Planillas → Campos → Editar.</p>' +
+    '<p class="msj-error form-error"></p>' +
+    '<div class="fila-botones"><button type="button" class="boton secundario" data-m="cancelar">Cancelar</button>' +
+    '<button type="submit" class="boton principal">Guardar</button></div></form>',
+    function (m) {
+      var f = m.querySelector('form');
+      m.querySelector('[data-m="cancelar"]').onclick = cerrarModal;
+      f.onsubmit = function (ev) {
+        ev.preventDefault();
+        var nuevo = f.nombre.value.trim().replace(/\s+/g, ' ');
+        enviarConfig('adminRenombrarLista', { lista: viejo, nombre: nuevo }, m, null, function () { E.listaSel = nuevo; });
+      };
+    });
 }
 
 function itemsDeLista() {
@@ -2110,11 +2135,11 @@ function mover(lista, id, dir, accion, datos) {
   enviarConfig(accion, Object.assign({ ids: ids }, datos || {}), null);
 }
 
-function enviarConfig(accion, datos, m, mensajeOk) {
+function enviarConfig(accion, datos, m, mensajeOk, antesDePintar) {
   var boton = m ? m.querySelector('[type="submit"]') : null;
   if (boton) { boton.disabled = true; boton.textContent = 'Guardando…'; }
   return api(accion, datos).then(function (c) {
-    E.config = c; E.info = null; cerrarModal(); pintarAdmin(E.adminTab); aviso(mensajeOk || 'Guardado ✓', 'ok');
+    E.config = c; E.info = null; cerrarModal(); if (antesDePintar) antesDePintar(); pintarAdmin(E.adminTab); aviso(mensajeOk || 'Guardado ✓', 'ok');
   }).catch(function (err) {
     if (boton) { boton.disabled = false; boton.textContent = 'Guardar'; }
     if (m) m.querySelector('.form-error').textContent = err.message; else manejarError(err);
@@ -2196,6 +2221,7 @@ var ACCIONES = {
       Number(b.getAttribute('data-dir')), 'adminOrdenarCampos', { planilla: E.editCampos });
   },
   'lista-nueva': function () { formularioItem(null, true); },
+  'lista-renombrar': function () { formularioRenombrarLista(); },
   'item-nuevo': function () { formularioItem(null, false); },
   'item-editar': function (b) { formularioItem(itemsDeLista().filter(function (i) { return i.id === b.getAttribute('data-id'); })[0], false); },
   'item-activar': function (b) {

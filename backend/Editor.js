@@ -19,9 +19,18 @@ var NOMBRES_FORMA = { por_item: 'Una fila por ítem de una lista', filas: 'Regis
 
 /* ---------- Leer todo para el editor ---------- */
 
+/** Listas que la app busca por su nombre: no se pueden renombrar. */
+function listaFija_(nombre) {
+  return ['Responsables', 'Empleados', 'Tambos', 'Productos', LISTA_KILOS, LISTA_EQUIVALENCIAS].indexOf(nombre) >= 0;
+}
+
 function accAdminConfig_() {
   borrarCache_();
   var cfg = config_();
+  // también las listas que ya usa algún campo pero todavía están vacías
+  cfg.campos.forEach(function (c) {
+    if (c.tipo === 'lista' && c.lista && c.lista.indexOf(',') < 0 && !cfg.listas[c.lista]) cfg.listas[c.lista] = [];
+  });
   var crudo = function (hoja) {
     return leerTabla_(hoja).map(function (o) {
       var r = {};
@@ -33,7 +42,7 @@ function accAdminConfig_() {
     planillas: crudo(HOJAS.PLANILLAS).filter(function (p) { return p['ID']; }),
     campos: crudo(HOJAS.CAMPOS).filter(function (c) { return c['ID planilla'] && c['ID campo']; }),
     listas: Object.keys(cfg.listas).sort(function (a, b) { return a.localeCompare(b, 'es'); })
-      .map(function (n) { return { nombre: n, items: cfg.listas[n] }; }),
+      .map(function (n) { return { nombre: n, items: cfg.listas[n], fija: listaFija_(n) }; }),
     sectores: sectoresConocidos_(),
     tipos: TIPOS_CAMPO,
     formas: FORMAS.map(function (f) { return { id: f, nombre: NOMBRES_FORMA[f] || f }; })
@@ -155,7 +164,7 @@ function accAdminGuardarCampo_(p) {
   if (!TIPOS_CAMPO.some(function (t) { return t.id === tipo; })) throw errorUsuario_('Elegí el tipo de campo.');
   var lista = tipo === 'lista' ? texto_(p.lista) : '';
   if (tipo === 'lista' && !lista) throw errorUsuario_('Elegí la lista o escribí las opciones separadas por coma.');
-  if (tipo === 'lista' && !cfg.listas[lista] && lista.indexOf(',') < 0) {
+  if (tipo === 'lista' && !cfg.listas[lista] && lista.indexOf(',') < 0 && !(actual && texto_(actual['Lista o valores']) === lista)) {
     throw errorUsuario_('"' + lista + '" no es una lista. Elegí una lista o escribí al menos dos opciones separadas por coma.');
   }
 
@@ -245,6 +254,27 @@ function accAdminOrdenarCampos_(p) {
 }
 
 /* ---------- Listas ---------- */
+
+/** Cambia el nombre de una lista y lo actualiza en los campos y planillas que la usan. */
+function accAdminRenombrarLista_(p) {
+  var viejo = texto_(p.lista), nuevo = texto_(p.nombre).replace(/\s+/g, ' ');
+  if (!nuevo) throw errorUsuario_('Escribí el nombre de la lista.');
+  if (nuevo.indexOf(',') >= 0) throw errorUsuario_('El nombre de la lista no puede tener comas.');
+  if (nuevo.length > 60) throw errorUsuario_('El nombre de la lista es muy largo.');
+  if (listaFija_(viejo)) throw errorUsuario_('La lista "' + viejo + '" la usa la app por dentro: no se le puede cambiar el nombre.');
+  var nombres = accAdminConfig_().listas.map(function (l) { return l.nombre; });
+  if (nombres.indexOf(viejo) < 0) throw errorUsuario_('No se encontró esa lista.');
+  if (nombres.some(function (n) { return n !== viejo && n.toLowerCase() === nuevo.toLowerCase(); })) throw errorUsuario_('Ya hay una lista llamada "' + nuevo + '".');
+  if (nuevo !== viejo) {
+    [[HOJAS.CAMPOS, 'Lista o valores'], [HOJAS.PLANILLAS, 'Lista base'], [HOJAS.LISTAS, 'Lista']].forEach(function (par) {
+      var sh = hoja_(par[0]), col = mapaColumnas_(sh).mapa[par[1]];
+      leerTabla_(par[0]).forEach(function (f) {
+        if (texto_(f[par[1]]) === viejo) sh.getRange(f._fila, col + 1).setValue(nuevo);
+      });
+    });
+  }
+  return accAdminConfig_();
+}
 
 function accAdminGuardarItemLista_(p) {
   var lista = texto_(p.lista).replace(/\s+/g, ' ');

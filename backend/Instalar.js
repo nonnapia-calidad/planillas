@@ -39,7 +39,7 @@ function instalar() {
       items.push({ 'Lista': lista, 'ID': item.id, 'Nombre': item.nombre, 'Activo': 'SÍ', 'Orden': i + 1 });
     });
   });
-  agregarFaltantes_(HOJAS.LISTAS, items, function (o) { return texto_(o['Lista']) + '|' + texto_(o['ID']); });
+  agregarFaltantes_(HOJAS.LISTAS, items, function (o) { return texto_(o['ID']); }); // por ID: si se le cambió el nombre a la lista, no la vuelve a crear
   if (crearHojaConfig_(libro, HOJAS.USUARIOS)) {
     var email = Session.getEffectiveUser().getEmail().toLowerCase();
     escribirObjetos_(libro.getSheetByName(HOJAS.USUARIOS), [{

@@ -232,6 +232,10 @@ function accAdminOrdenarCampos_(p) {
 function accAdminGuardarItemLista_(p) {
   var lista = texto_(p.lista).replace(/\s+/g, ' ');
   var nombre = texto_(p.nombre).replace(/\s+/g, ' ');
+  if (lista === LISTA_KILOS) {
+    nombre = nombre.replace(/(\d),(\d+)(\s*(?:kg)?)$/i, '$1.$2$3'); // "SARDO = 3,3" → 3.3 (los ítems no llevan comas)
+    if (!/=\s*\d+(\.\d+)?\s*(kg)?$/i.test(nombre)) throw errorUsuario_('Escribilo como "PRODUCTO = kilos", por ejemplo "SARDO = 3,3".');
+  }
   if (!lista) throw errorUsuario_('Falta el nombre de la lista.');
   if (lista.indexOf(',') >= 0) throw errorUsuario_('El nombre de la lista no puede tener comas.');
   if (!nombre) throw errorUsuario_('Escribí el nombre del ítem.');

@@ -41,6 +41,11 @@ function planillasVisibles_(cfg, ses) {
 
 function estadoDelDia_(cfg, pl, clave) {
   var cargados = contarFecha_(pl.hoja, clave);
+  // "parcial": no hace falta completar todos los ítems (ej. producción: solo los productos que se hicieron ese día)
+  if (pl.vista === 'parcial') {
+    return { cargados: cargados, total: 0, pendiente: cargados === 0, completa: cargados > 0,
+      texto: cargados === 0 ? 'Pendiente hoy' : cargados + ' cargado' + (cargados === 1 ? '' : 's') + ' hoy' };
+  }
   if (pl.forma === 'por_item') {
     var total = itemsActivos_(cfg, pl).length;
     return {

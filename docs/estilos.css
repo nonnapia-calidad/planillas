@@ -336,3 +336,22 @@ tr.anulada > th, tr.anulada > td:not(.col-estado) { color: var(--gris); text-dec
 .etiqueta-persona { display: inline-flex; align-items: center; background: var(--celeste); border-radius: 8px; padding: 2px 4px 2px 10px; min-height: 40px; font-weight: 600; }
 .etiqueta-persona button { min-width: 40px; min-height: 40px; border: 0; background: none; font-size: 1.1rem; cursor: pointer; }
 .varios[data-fijo] .etiqueta-persona { padding-right: 10px; }
+
+/* Producción semanal */
+.semanal h4 { margin: 18px 0 6px; }
+.sem-tabla { border-collapse: collapse; width: 100%; background: #fff; }
+.sem-tabla th, .sem-tabla td { border: 1px solid var(--borde); padding: 5px 7px; text-align: right; white-space: nowrap; font-size: 0.92rem; }
+.sem-tabla th:first-child, .sem-tabla td:first-child { text-align: left; }
+.sem-tabla thead th { background: var(--celeste-claro); }
+.sem-tabla tfoot td, .sem-fuerte td { font-weight: 700; background: var(--gris-claro); }
+.sem-balance { width: auto; min-width: min(460px, 100%); }
+.sem-balance input { width: 130px; text-align: right; }
+@media print {
+  .admin > h2, .admin > .pestanas, .admin > button, .admin > .fila-botones { display: none !important; }
+  .sem-tabla th, .sem-tabla td { font-size: 7.5pt; padding: 2px 4px; }
+  .sem-tabla thead th, .sem-tabla tfoot td { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .sem-tabla tr { break-inside: avoid; }
+  .semanal h4 { margin: 8px 0 3px; break-after: avoid; }
+  .semanal .tabla-envoltorio { overflow: visible; border: 0; }
+  .sem-balance input { border: 0; background: none; padding: 0; font-size: inherit; height: auto; min-height: 0; }
+}

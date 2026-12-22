@@ -1401,7 +1401,7 @@ function abrirAdmin(pestana) {
 function pintarAdmin(pestana) {
   pintarEncabezado();
   var a = E.admin;
-  var tabs = '<div class="pestanas">' + [['personas', '👥 Personas'], ['tablets', '📱 Tablets'], ['planillas', '📋 Planillas'], ['listas', '📝 Listas'], ['informes', '📄 Informe a tamberos']]
+  var tabs = '<div class="pestanas">' + [['personas', '👥 Personas'], ['tablets', '📱 Tablets'], ['planillas', '📋 Planillas'], ['listas', '📝 Listas'], ['informes', '📄 Informe a tamberos'], ['semanal', '🧀 Producción semanal']]
     .map(function (t) { return '<button class="' + (pestana === t[0] ? 'activa' : '') + '" data-accion="admin-tab" data-tab="' + t[0] + '">' + t[1] + '</button>'; }).join('') + '</div>';
   var cuerpo;
   if (pestana === 'planillas' || pestana === 'listas') {
@@ -1420,6 +1420,14 @@ function pintarAdmin(pestana) {
       return;
     }
     cuerpo = htmlInformes();
+  } else if (pestana === 'semanal') {
+    if (!E.sem) {
+      $app.innerHTML = '<section class="admin"><h2>Administración</h2>' + tabs + '<div class="cargando"><div class="ruedita"></div>Cargando…</div></section>';
+      E.adminTab = pestana;
+      api('adminProduccionSemanal', { fecha: E.semFecha || '' }).then(function (d) { E.sem = d; pintarAdmin(pestana); }).catch(manejarError);
+      return;
+    }
+    cuerpo = htmlSemanal(E.sem);
   } else if (pestana === 'personas') {
     cuerpo = '<p>Cada persona se identifica en las tablets con su nombre y su PIN. Los administradores además entran con su email de Google desde su PC o celular.</p>' +
       '<button class="boton principal" data-accion="persona-nueva">+ Nueva persona</button>' +
@@ -1448,6 +1456,64 @@ function pintarAdmin(pestana) {
   $app.innerHTML = '<section class="admin"><h2>Administración</h2>' + tabs + cuerpo +
     '<div class="fila-botones"><button class="boton secundario" data-accion="inicio">← Volver al inicio</button></div></section>';
   E.adminTab = pestana;
+}
+
+/* ================= Producción semanal ================= */
+
+function miles(n) { return n ? Math.round(n).toLocaleString('es-AR') : ''; }
+function conDecimal(n) { return n ? n.toLocaleString('es-AR', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) : ''; }
+function porciento(n) { return n ? (n * 100).toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + '%' : '—'; }
+
+function htmlSemanal(s) {
+  var DIAS = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
+  var titulos = s.dias.map(function (k, j) { return '<th>' + DIAS[j] + ' ' + esc(k.slice(8) + '/' + k.slice(5, 7)) + '</th>'; }).join('');
+  var celdas = function (arr, f) { return arr.map(function (v) { return '<td>' + (f || miles)(v) + '</td>'; }).join(''); };
+  var sig = s.hasta < s.hoy;
+  var vacia = function (cols, txt) { return '<tr><td colspan="' + cols + '" class="chico">' + txt + '</td></tr>'; };
+  var num = function (v) { return v === '' || v === null ? '' : esc(String(v)); };
+  return '<div class="barra-fecha no-imprimir"><button class="boton secundario chico-b" data-accion="sem-mover" data-dias="-7">← Semana anterior</button>' +
+    '<label>Ir a la semana del <input type="date" id="sem-fecha" value="' + esc(s.desde) + '" max="' + esc(s.hoy) + '"></label>' +
+    (sig ? '<button class="boton secundario chico-b" data-accion="sem-mover" data-dias="7">Semana siguiente →</button>' : '') +
+    '<button class="boton principal chico-b" data-accion="imprimir-ya">🖨 Imprimir / Guardar PDF</button></div>' +
+    (s.sinPeso.length ? '<p class="aviso-inf no-imprimir">Falta el peso por horma de: <b>' + esc(s.sinPeso.join(' · ')) + '</b>. Sus kilos no se están sumando. Agregalo en 📝 Listas → Kilos por horma, escrito como "PRODUCTO = 3,5".</p>' : '') +
+    '<div class="semanal"><h3 class="sem-titulo">Producción semanal: del ' + esc(fechaCorta(s.desde)) + ' al ' + esc(fechaCorta(s.hasta)) + '</h3>' +
+
+    '<h4>Ingreso de leche (litros)</h4><div class="tabla-envoltorio"><table class="sem-tabla"><thead><tr><th>Tambo</th>' + titulos + '<th>Total</th><th>Promedio</th></tr></thead><tbody>' +
+    (s.tambos.map(function (t) { return '<tr><td>' + esc(t.nombre) + '</td>' + celdas(t.dias) + '<td><b>' + miles(t.total) + '</b></td><td>' + miles(t.promedio) + '</td></tr>'; }).join('') || vacia(10, 'Sin leche cargada en la R-001 / R-002 esta semana.')) +
+    '</tbody><tfoot><tr><td>TOTAL</td>' + celdas(s.lechePorDia) + '<td>' + miles(s.entrada) + '</td><td></td></tr></tfoot></table></div>' +
+
+    '<h4>Producción (hormas)</h4><div class="tabla-envoltorio"><table class="sem-tabla"><thead><tr><th>Producto</th>' + titulos + '<th>Total</th><th>Kg por horma</th><th>Kilos</th></tr></thead><tbody>' +
+    (s.productos.map(function (x) { return '<tr><td>' + esc(x.nombre) + '</td>' + celdas(x.dias) + '<td><b>' + miles(x.total) + '</b></td><td>' + (x.peso === null ? '⚠ falta' : esc(String(x.peso).replace('.', ','))) + '</td><td>' + conDecimal(x.kilos) + '</td></tr>'; }).join('') || vacia(11, 'Sin producción cargada esta semana.')) +
+    '</tbody><tfoot><tr><td>TOTAL</td>' + celdas(s.hormasPorDia) + '<td>' + miles(s.hormasTotal) + '</td><td></td><td>' + conDecimal(s.kilosTotal) + '</td></tr></tfoot></table></div>' +
+
+    '<h4>Rinde por día</h4><div class="tabla-envoltorio"><table class="sem-tabla"><thead><tr><th></th>' + titulos + '</tr></thead><tbody>' +
+    '<tr><td>Kilos</td>' + celdas(s.kilosPorDia, conDecimal) + '</tr><tr><td>Tinas elaboradas</td>' + celdas(s.tinasPorDia) + '</tr>' +
+    '<tr><td>Litros elaborados (' + miles(s.litrosTina) + ' por tina)</td>' + celdas(s.litrosPorDia) + '</tr><tr><td><b>Rinde (kg / litro)</b></td>' + celdas(s.rindePorDia, porciento) + '</tr></tbody></table></div>' +
+
+    '<h4>Balance de la semana</h4><table class="sem-tabla sem-balance"><tbody>' +
+    '<tr><td>Sobrante de la semana anterior</td><td>' + (s.anteriorAutomatico ? miles(s.anterior) || '0' : '<input id="sem-anterior" inputmode="numeric" value="' + num(s.anterior) + '">') + '</td></tr>' +
+    '<tr><td>+ Leche que entró</td><td>' + (miles(s.entrada) || '0') + '</td></tr>' +
+    s.ventas.map(function (v) { return '<tr><td>− Venta de leche ' + esc(v.fecha.slice(8) + '/' + v.fecha.slice(5, 7)) + ' · ' + esc(v.comprador) + '</td><td>' + miles(v.litros) + '</td></tr>'; }).join('') +
+    '<tr><td>− Sobrante al cierre de la semana</td><td><input id="sem-sobrante" inputmode="numeric" value="' + num(s.sobrante) + '"></td></tr>' +
+    '<tr class="sem-fuerte"><td>= Litros elaborados</td><td>' + (s.elaborados === null ? '—' : s.elaborados.toLocaleString('es-AR')) + '</td></tr>' +
+    '<tr><td>Kilos producidos</td><td>' + (conDecimal(s.kilosTotal) || '0') + '</td></tr>' +
+    '<tr class="sem-fuerte"><td>Rinde de la semana</td><td>' + porciento(s.rinde) + '</td></tr></tbody></table>' +
+    (s.elaborados !== null && s.elaborados <= 0 ? '<p class="msj-error">Los litros elaborados no dan un número posible: revisá los sobrantes y las ventas.</p>' : '') +
+    '</div><p class="msj-error no-imprimir" id="sem-error"></p>' +
+    '<div class="no-imprimir"><button class="boton principal" data-accion="sem-guardar">💾 Guardar sobrante</button>' +
+    (s.elaborados === null ? ' <span class="chico">Completá los sobrantes para que calcule los litros elaborados y el rinde.</span>' : '') + '</div>';
+}
+
+function guardarSobrante(b) {
+  var ant = document.getElementById('sem-anterior');
+  b.disabled = true; b.textContent = 'Guardando…';
+  api('adminGuardarSobrante', { semana: E.sem.desde, anterior: ant ? ant.value.trim() : '', sobrante: document.getElementById('sem-sobrante').value.trim() })
+    .then(function (d) { E.sem = d; pintarAdmin('semanal'); aviso('Guardado ✓', 'ok'); })
+    .catch(function (err) {
+      if (err.codigo === 'SESION' || err.codigo === 'DENEGADO' || err.codigo === 'PERMISO') return manejarError(err);
+      b.disabled = false; b.textContent = '💾 Guardar sobrante';
+      document.getElementById('sem-error').textContent = err.message;
+    });
 }
 
 /* ================= Informe semanal a los tamberos ================= */
@@ -1913,7 +1979,14 @@ var ACCIONES = {
   reabrir: reabrirDia,
   anular: anularRegistro,
   firmar: firmar,
-  admin: function () { E.config = null; E.editCampos = null; E.inf = null; abrirAdmin('personas'); },
+  admin: function () { E.config = null; E.editCampos = null; E.inf = null; E.sem = null; E.semFecha = ''; abrirAdmin('personas'); },
+  'sem-mover': function (b) {
+    var d = new Date(E.sem.desde + 'T12:00:00');
+    d.setDate(d.getDate() + Number(b.getAttribute('data-dias')));
+    E.semFecha = d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2);
+    E.sem = null; pintarAdmin('semanal');
+  },
+  'sem-guardar': guardarSobrante,
   'inf-armar': armarInformes,
   'inf-nuevo': function () { E.inf = null; pintarAdmin('informes'); },
   'inf-quitar': function () { E.inf.archivo = ''; E.inf.filas = null; E.inf.nombreArchivo = ''; pintarAdmin('informes'); },
@@ -1982,6 +2055,7 @@ function buscarTablet(b) { return E.admin.dispositivos.filter(function (t) { ret
 
 document.addEventListener('change', function (ev) {
   if (ev.target.id === 'lista-sel') { E.listaSel = ev.target.value; pintarAdmin('listas'); }
+  if (ev.target.id === 'sem-fecha' && ev.target.value) { E.semFecha = ev.target.value; E.sem = null; pintarAdmin('semanal'); }
   if (ev.target.id === 'inf-excel') leerExcelFunesil(ev.target);
   if (/^inf-(desde|hasta|fecha|muestreo)$/.test(ev.target.id) && E.inf) E.inf[ev.target.id.slice(4)] = ev.target.value;
 });

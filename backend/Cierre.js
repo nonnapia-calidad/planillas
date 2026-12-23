@@ -22,11 +22,6 @@ function reaperturaDeHoy_(pl, clave) {
   return { por: texto_(r['Reabierto por']), motivo: texto_(r['Motivo']) };
 }
 
-/** ¿Se puede cargar o corregir ese día? Hoy siempre; un día anterior, solo si se reabrió hoy. */
-function diaAbierto_(pl, clave) {
-  return clave === hoyClave_() || !!reaperturaDeHoy_(pl, clave);
-}
-
 function accReabrirDia_(p, ses) {
   var cfg = config_();
   var pl = planillaPermitida_(cfg, p.planillaId, ses);

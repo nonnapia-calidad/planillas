@@ -96,26 +96,14 @@ function escribirSublista_(h, pl, campos, clave, padreId, existentes, limpias, o
       escribirCambios_(h.sh, h.mc, l.anterior.previa, l.anterior, l.limpio, campos, op, ahora, historial, pl, usuarioTexto, motivo);
       return;
     }
-    var fila = new Array(h.mc.ancho).fill('');
     var id = generarId_();
-    fila[h.mc.mapa['ID']] = id;
-    fila[h.mc.mapa['Fecha']] = claveADate_(clave);
+    var fila = filaNueva_(h.mc, campos, l.limpio, id, clave, op, ses, ahora);
     if ('ID registro' in h.mc.mapa) fila[h.mc.mapa['ID registro']] = padreId;
-    campos.forEach(function (c) { fila[h.mc.mapa[c.etiqueta]] = l.limpio[c.id]; });
-    fila[h.mc.mapa['Creado por']] = op.nombre;
-    fila[h.mc.mapa['Creado el']] = ahora;
-    fila[h.mc.mapa['Cargado desde']] = ses.email;
-    fila[h.mc.mapa['Estado']] = 'Abierto';
     nuevas.push(fila);
     // Si se agrega a algo que ya estaba guardado, queda en el historial (es una corrección).
     if (registrar) historial.push([ahora, usuarioTexto, pl.codigo, id, 'Línea agregada', '', resumen(l.limpio), texto_(motivo)]);
   });
-  if (nuevas.length) {
-    var desde = h.sh.getLastRow() + 1;
-    h.sh.getRange(desde, 1, nuevas.length, h.mc.ancho).setValues(nuevas);
-    h.sh.getRange(desde, h.mc.mapa['Fecha'] + 1, nuevas.length, 1).setNumberFormat('dd/MM/yyyy');
-    h.sh.getRange(desde, h.mc.mapa['Creado el'] + 1, nuevas.length, 1).setNumberFormat('dd/MM/yyyy HH:mm');
-  }
+  agregarRegistros_(h.sh, h.mc, nuevas);
 }
 
 /* ---------- Valores que se calculan solos ("Viene de") ---------- */

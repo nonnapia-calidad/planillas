@@ -369,6 +369,8 @@ tr.anulada > th, tr.anulada > td:not(.col-estado) { color: var(--gris); text-dec
 .stock-leche { max-width: 520px; }
 .stock-leche > div { display: flex; justify-content: space-between; gap: 10px; border-bottom: 1px dotted var(--borde); padding: 4px 0; }
 .stock-leche > .fuerte { font-weight: 700; background: var(--gris-claro); }
+
+/* Horas con botón y valores fuera de rango */
 .ctl.fuera-rango.avisa { background: var(--rojo-claro); border-width: 3px; }
 .imp-tabla td.imp-fuera { color: var(--rojo); font-weight: 700; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 .hora-marcada { display: inline-block; font-size: 1.25rem; font-weight: 800; padding: 8px 4px; }

@@ -29,11 +29,6 @@ function esc(v) {
   });
 }
 
-function hoyClave() {
-  var d = new Date();
-  return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2);
-}
-
 function fechaLarga(clave) {
   var p = clave.split('-').map(Number);
   var t = new Date(p[0], p[1] - 1, p[2]).toLocaleDateString('es-AR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
@@ -823,6 +818,7 @@ function controlHora(c, valor, fila, puede) {
       : '<button type="button" class="boton chico-b marcar-hora" data-accion="marcar-hora">⏱ ' + esc(c.etiqueta) + '</button>');
 }
 
+/** Guarda la hora de este momento; si la fila es nueva, con el mismo toque guarda también la fila. */
 function marcarHora(b) {
   var td = b.closest('td'), tr = b.closest('tr[data-item]'), d = E.planilla;
   var c = campoPorId(td.querySelector('.ctl').getAttribute('data-campo'));
@@ -853,12 +849,7 @@ function marcarHora(b) {
       var nueva = r.filas.filter(function (f) { return f.id === r.marcada.id; })[0];
       var otros = Array.prototype.some.call($app.querySelectorAll('.modificada'), function (x) { return x !== tr || id; });
       if (!otros) {
-        // se queda en el mismo lugar de la tabla
-        var y = window.scrollY, x = b.closest('.tabla-envoltorio').scrollLeft;
-        E.planilla = r; E.sucio = false; pintarPlanilla();
-        window.scrollTo(0, y);
-        var tabla = $app.querySelector('.tabla-planilla');
-        if (tabla) tabla.closest('.tabla-envoltorio').scrollLeft = x;
+        repintarEnElLugar(r);
       } else if (id) {
         // hay cosas escritas sin guardar: se actualiza solo esta hora, sin perderlas
         var fila = d.filas.filter(function (f) { return f.id === id; })[0];
@@ -868,13 +859,7 @@ function marcarHora(b) {
       } else {
         // tina nueva recién guardada; lo demás que esté sin guardar queda como estaba
         d.filas.push(nueva); d.encabezado = r.encabezado; E.numNuevas = Math.max(0, (E.numNuevas || 0) - 1);
-        var n = tr.getAttribute('data-item');
-        tr.insertAdjacentHTML('afterend', filaHtml({ nombre: n, corto: n.replace('Registro ', ''), activo: true }, nueva, campos));
-        var puesta = tr.nextElementSibling;
-        tr.remove();
-        puesta.querySelectorAll('.segmentado').forEach(pintarSegmentado);
-        puesta.querySelectorAll('.ctl').forEach(function (el) { validarControl(el); });
-        aplicarCondiciones(puesta); recalcular();
+        cambiarPorGuardada(tr, nueva, campos);
       }
       aviso(c.etiqueta + ': ' + r.marcada.hora + ' ✓', 'ok');
       mostrarAlertas(r);
@@ -885,6 +870,27 @@ function marcarHora(b) {
       mensajeModal('No se pudo guardar la hora', err.message, 'texto-error');
     });
   });
+}
+
+/** Muestra la planilla actualizada sin moverse del lugar de la tabla en el que se estaba. */
+function repintarEnElLugar(datos) {
+  var envoltorio = function () { var t = $app.querySelector('.tabla-planilla'); return t && t.closest('.tabla-envoltorio'); };
+  var y = window.scrollY, antes = envoltorio(), x = antes ? antes.scrollLeft : 0;
+  E.planilla = datos; E.sucio = false; pintarPlanilla();
+  window.scrollTo(0, y);
+  if (envoltorio()) envoltorio().scrollLeft = x;
+}
+
+/** Cambia en pantalla una fila nueva por el registro que se acaba de guardar. */
+function cambiarPorGuardada(tr, guardada, campos) {
+  var n = tr.getAttribute('data-item');
+  tr.insertAdjacentHTML('afterend', filaHtml({ nombre: n, corto: n.replace('Registro ', ''), activo: true }, guardada, campos));
+  var puesta = tr.nextElementSibling;
+  tr.remove();
+  puesta.querySelectorAll('.segmentado').forEach(pintarSegmentado);
+  puesta.querySelectorAll('.ctl').forEach(function (el) { validarControl(el); });
+  aplicarCondiciones(puesta);
+  recalcular();
 }
 
 /** Datos del día para guardar junto con la primera tina (ej. Responsable 1), si están completos. null si ya se guardaron o falta alguno. */

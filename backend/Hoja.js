@@ -361,3 +361,17 @@ function generarId_() {
   return Utilities.formatDate(new Date(), zona_(), 'yyMMddHHmmss') + '-' +
     Utilities.getUuid().replace(/-/g, '').slice(0, 8).toUpperCase();
 }
+
+/** Borra las filas pedidas (números de fila, en orden), de abajo hacia arriba y por bloques seguidos. */
+function borrarFilas_(sh, filas) {
+  for (var i = filas.length - 1; i >= 0;) {
+    var hasta = filas[i], desde = hasta;
+    while (i > 0 && filas[i - 1] === desde - 1) { desde--; i--; }
+    i--;
+    // una hoja no puede quedar sin filas libres debajo de los títulos
+    if (desde === 2 && hasta === sh.getMaxRows()) {
+      sh.insertRowAfter(hasta);
+    }
+    sh.deleteRows(desde, hasta - desde + 1);
+  }
+}

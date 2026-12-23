@@ -1,7 +1,7 @@
 /**
  * Vista para imprimir (auditorías): junta lo cargado en una planilla entre dos fechas,
  * día por día, con las filas, su detalle, los datos del día y la lista del día.
- * Solo lee el Sheet: no cambia nada.
+ * Solo lee el Sheet: no cambia nada. La pueden usar todos: cada tablet, con las planillas de su sector y con el PIN puesto.
  */
 
 var MAX_DIAS_IMPRESION = 93; // hasta unos 3 meses por vez
@@ -9,6 +9,7 @@ var MAX_DIAS_IMPRESION = 93; // hasta unos 3 meses por vez
 function accVerParaImprimir_(p, ses) {
   var cfg = config_();
   var pl = planillaPermitida_(cfg, p.planillaId, ses);
+  operarioDelSector_(pl, operador_(p, ses), ses);
   var desde = validarFecha_(p.desde), hasta = validarFecha_(p.hasta || p.desde);
   if (desde > hasta) { var x = desde; desde = hasta; hasta = x; }
   var dias = Math.round((claveADate_(hasta) - claveADate_(desde)) / 86400000) + 1;

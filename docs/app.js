@@ -437,7 +437,7 @@ function pintarPlanilla() {
     '<div class="barra-fecha"><label>Fecha <input type="date" id="fecha" value="' + esc(d.fecha) + '" max="' + esc(d.hoy) + '"></label>' +
     (d.fecha !== d.hoy ? '<span class="etiqueta-aviso">Estás viendo otro día' + (d.puedeCargar ? '' : ' (solo lectura)') + '</span>' : '') +
     '<span class="chico">Cargando como <b>' + esc(d.operador) + '</b></span>' +
-    (E.info && E.info.tipo === 'admin' ? '<button class="boton secundario chico-b" data-accion="imprimir">🖨 Ver / imprimir</button>' : '') +
+    '<button class="boton secundario chico-b" data-accion="imprimir">🖨 Ver / imprimir</button>' +
     '</div>' +
     cierreHtml() +
     '<div id="banner-alerta"></div>' +
@@ -1404,7 +1404,10 @@ function dialogoImprimir() {
           });
         }, Promise.resolve())
           .then(function () { cerrarModal(); pintarImpresion(resultados); })
-          .catch(function (err) { boton.disabled = false; boton.textContent = 'Ver'; m.querySelector('.form-error').textContent = err.message; });
+          .catch(function (err) {
+            if (err.codigo === 'OPERADOR') return identificar(dialogoImprimir);
+            boton.disabled = false; boton.textContent = 'Ver'; m.querySelector('.form-error').textContent = err.message;
+          });
       };
     });
 }

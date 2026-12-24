@@ -31,7 +31,7 @@ function lugarDe_(v) {
 }
 
 /** Al cargar quesos nuevos: que el casillero exista en esa pileta y que el lugar no esté ocupado. */
-function controlarPiletas_(pl, camposFila, clave, nuevas, errores) {
+function controlarPiletas_(pl, camposFila, nuevas, errores) {
   var ocupados = {};
   quesosEnSalmuera_(pl, camposFila, hoyClave_()).forEach(function (q) { ocupados[lugarDe_(q.valores)] = q; });
   nuevas.forEach(function (n) {

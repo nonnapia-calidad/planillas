@@ -63,18 +63,23 @@ function estadoDelDia_(cfg, pl, clave) {
   };
 }
 
-/* ---------- Abrir una planilla en una fecha ---------- */
-
-function accAbrirPlanilla_(p, ses) {
-  var cfg = config_();
+/** Quién abre o guarda, qué planilla y qué día. Corta con un error si no tiene permiso. */
+function contextoPlanilla_(cfg, p, ses) {
   var pl = planillaPermitida_(cfg, p.planillaId, ses);
   var op = operador_(p, ses);
   operarioDelSector_(pl, op, ses);
   var clave = validarFecha_(p.fecha);
   var esHoy = clave === hoyClave_();
   var reapertura = esHoy ? null : reaperturaDeHoy_(pl, clave);
-  var abierto = esHoy || !!reapertura;
-  var ctx = { op: op, ses: ses, esHoy: esHoy, abierto: abierto, pl: pl };
+  return { pl: pl, op: op, ses: ses, clave: clave, esHoy: esHoy, reapertura: reapertura, abierto: esHoy || !!reapertura };
+}
+
+/* ---------- Abrir una planilla en una fecha ---------- */
+
+function accAbrirPlanilla_(p, ses) {
+  var cfg = config_();
+  var ctx = contextoPlanilla_(cfg, p, ses);
+  var pl = ctx.pl, op = ctx.op, clave = ctx.clave, esHoy = ctx.esHoy, reapertura = ctx.reapertura, abierto = ctx.abierto;
   var camposFila = camposDe_(cfg, pl.id, 'fila');
   var camposEnc = camposDe_(cfg, pl.id, 'encabezado');
   var camposDet = camposDe_(cfg, pl.id, 'detalle');
@@ -110,7 +115,7 @@ function accAbrirPlanilla_(p, ses) {
     var enc = filasDeFecha_(shE, mcE.mapa, clave)[0];
     if (enc) {
       encabezado = filaParaCliente_(enc, mcE.mapa, null, camposEnc);
-      encabezado.puedeEditar = esHoy || (esAdmin_(op, ses) && abierto);
+      encabezado.puedeEditar = esHoy || (esAdmin_(ses) && abierto);
     }
   }
 
@@ -118,7 +123,7 @@ function accAbrirPlanilla_(p, ses) {
   if (camposLis.length) {
     var lineasLista = leerSublista_(pl, 'lista', camposLis, clave).lineas;
     var vivas = lineasLista.filter(function (l) { return l.estado !== 'Anulado'; });
-    lista = { nombre: pl.nombreLista, marca: marcaLista_(lineasLista), puedeEditar: esHoy || (esAdmin_(op, ses) && abierto), lineas: vivas.map(lineaParaCliente_) };
+    lista = { nombre: pl.nombreLista, marca: marcaLista_(lineasLista), puedeEditar: esHoy || (esAdmin_(ses) && abierto), lineas: vivas.map(lineaParaCliente_) };
   }
 
   // Ítems: los activos de la lista, más los dados de baja que ya tengan registro ese día.
@@ -158,9 +163,9 @@ function accAbrirPlanilla_(p, ses) {
     enSalmuera: pl.vista === VISTA_MAPA_SALADO ? quesosEnSalmuera_(pl, camposFila, hoyClave_()) : null,
     // Producción general: la leche que entró ese día (sale sola de la R-001 / R-002) y el rendimiento del día
     produccion: pl.id === PLANILLA_PRODUCCION ? resumenDelDia_(cfg, clave, filas) : null,
-    corrigeHoras: esAdmin_(op, ses), // las horas con botón solo las puede escribir un administrador
-    puedeCargar: esHoy || (esAdmin_(op, ses) && abierto),
-    cerrado: !abierto, reapertura: reapertura, puedeReabrir: !abierto && esAdmin_(op, ses)
+    corrigeHoras: esAdmin_(ses), // las horas con botón solo las puede escribir un administrador
+    puedeCargar: esHoy || (esAdmin_(ses) && abierto),
+    cerrado: !abierto, reapertura: reapertura, puedeReabrir: !abierto && esAdmin_(ses)
   };
 }
 
@@ -169,19 +174,13 @@ function accAbrirPlanilla_(p, ses) {
 /** marcar (uso interno, lo manda accMarcarHora_): { campo, hora } que se agrega al registro nuevo. */
 function accGuardarPlanilla_(p, ses, marcar) {
   var cfg = config_();
-  var pl = planillaPermitida_(cfg, p.planillaId, ses);
-  var op = operador_(p, ses);
-  operarioDelSector_(pl, op, ses);
-  var clave = validarFecha_(p.fecha);
-  var esHoy = clave === hoyClave_();
-  var reapertura = esHoy ? null : reaperturaDeHoy_(pl, clave);
-  var abierto = esHoy || !!reapertura;
-  var ctx = { op: op, ses: ses, esHoy: esHoy, abierto: abierto, pl: pl };
-  var puedeCargar = esHoy || (esAdmin_(op, ses) && abierto);
+  var ctx = contextoPlanilla_(cfg, p, ses);
+  var pl = ctx.pl, op = ctx.op, clave = ctx.clave, esHoy = ctx.esHoy, reapertura = ctx.reapertura, abierto = ctx.abierto;
+  var puedeCargar = esHoy || (esAdmin_(ses) && abierto);
   // Un día cerrado solo admite completar lo que quedó pendiente (ej. firma del Jefe de planta, lactofermentación).
   var soloCompletar = !(p.encabezado || p.lista || (p.filas || []).some(function (f) { return !f.id || f.anular || f.detalle; }));
   if (!puedeCargar && !soloCompletar) {
-    throw errorUsuario_(esAdmin_(op, ses)
+    throw errorUsuario_(esAdmin_(ses)
       ? 'Ese día está cerrado. Para corregirlo, tocá "Reabrir" y escribí el motivo.'
       : 'Solo se puede cargar en la fecha de hoy. Para corregir otro día, pedíselo a un administrador.');
   }
@@ -338,7 +337,7 @@ function accGuardarPlanilla_(p, ses, marcar) {
       }
     }
 
-    if (pl.vista === VISTA_MAPA_SALADO && nuevas.length) controlarPiletas_(pl, camposFila, clave, nuevas, errores);
+    if (pl.vista === VISTA_MAPA_SALADO && nuevas.length) controlarPiletas_(pl, camposFila, nuevas, errores);
 
     if (errores.length) {
       throw errorUsuario_('No se guardó nada. Revisá:\n• ' + errores.join('\n• '),
@@ -505,7 +504,7 @@ function comparable_(v) {
 
 /** Un operario solo puede firmar con su propio nombre (el que se identificó con PIN). */
 function controlarFirmas_(campos, limpio, anteriores, op, ses, nombreFila) {
-  if (esAdmin_(op, ses)) return;
+  if (esAdmin_(ses)) return;
   campos.forEach(function (c) {
     if (!c.firmaPosterior) return;
     var v = comparable_(limpio[c.id]), antes = comparable_(anteriores[c.id]);
@@ -774,7 +773,7 @@ function filaParaCliente_(e, mapa, pl, campos) {
  */
 function puedeEditar_(f, ctx) {
   if (f.estado === 'Anulado' || !ctx.abierto) return false;
-  if (esAdmin_(ctx.op, ctx.ses)) return true;
+  if (esAdmin_(ctx.ses)) return true;
   if (!ctx.esHoy) return false;
   return ctx.pl.compartida || f.creadoPor === ctx.op.nombre;
 }
@@ -782,7 +781,7 @@ function puedeEditar_(f, ctx) {
 /** Anular un registro libre: quien lo cargó (el mismo día) o un administrador, con el día abierto. */
 function puedeAnular_(f, ctx) {
   if (ctx.pl.forma === 'por_item' || f.estado === 'Anulado' || !ctx.abierto) return false;
-  if (esAdmin_(ctx.op, ctx.ses)) return true;
+  if (esAdmin_(ctx.ses)) return true;
   return ctx.esHoy && f.creadoPor === ctx.op.nombre;
 }
 
@@ -803,7 +802,7 @@ function operarioDelSector_(pl, op, ses) {
 }
 
 /** Solo cuenta como administrador quien entró con su propio Gmail (no con PIN en una tablet). */
-function esAdmin_(op, ses) {
+function esAdmin_(ses) {
   return ses.tipo === 'admin';
 }
 

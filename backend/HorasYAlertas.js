@@ -6,7 +6,7 @@
 
 /** Horas con botón: al guardar no se pueden escribir, cambiar ni borrar (solo un administrador). Se marcan con accMarcarHora_. */
 function controlarHoras_(campos, limpio, anteriores, op, ses, nombreFila) {
-  if (esAdmin_(op, ses)) return;
+  if (esAdmin_(ses)) return;
   campos.forEach(function (c) {
     if (c.horaBoton && comparable_(limpio[c.id]) !== comparable_(anteriores[c.id])) {
       throw errorUsuario_(nombreFila + ': "' + c.etiqueta + '" se marca con el botón, no se puede escribir ni cambiar. Si está mal, avisale a un administrador.');

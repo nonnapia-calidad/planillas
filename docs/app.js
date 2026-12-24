@@ -52,9 +52,18 @@ $aviso.addEventListener('click', function () { $aviso.hidden = true; });
 function modal(html, alMontar) {
   $modal.innerHTML = '<div class="modal" role="dialog" aria-modal="true">' + html + '</div>';
   $modal.hidden = false;
+  var cancelar = $modal.querySelector('[data-m="cancelar"]');
+  if (cancelar) cancelar.onclick = cerrarModal;
   if (alMontar) alMontar($modal.firstChild);
 }
 function cerrarModal() { $modal.hidden = true; $modal.innerHTML = ''; }
+
+/** Final de los formularios: lugar para el error y los botones. */
+function pieFormulario(textoGuardar) {
+  return '<p class="msj-error form-error"></p>' +
+    '<div class="fila-botones"><button type="button" class="boton secundario" data-m="cancelar">Cancelar</button>' +
+    '<button type="submit" class="boton principal">' + textoGuardar + '</button></div></form>';
+}
 
 function confirmar(texto, textoSi, alAceptar, peligro) {
   modal('<p class="modal-texto">' + esc(texto) + '</p><div class="fila-botones">' +
@@ -285,31 +294,35 @@ function operadorVigente() {
   return E.info && (E.info.tipo === 'admin' || (E.operador && E.operador.vence > Date.now()));
 }
 
-/** Pide nombre y PIN; al terminar ejecuta "luego". */
-function identificar(luego) {
+/** Muestra los nombres para tocar el propio; después ejecuta luego(persona). */
+function elegirPersona(titulo, luego) {
   var personas = E.info.personas || [];
-  modal('<h2>¿Quién está cargando?</h2><p>Tocá tu nombre.</p>' +
+  modal('<h2>' + titulo + '</h2><p>Tocá tu nombre.</p>' +
     '<div class="grilla-personas">' + (personas.map(function (p) {
       return '<button class="boton-persona" data-id="' + esc(p.id) + '">' + esc(p.nombre) + '</button>';
     }).join('') || '<p class="msj-error">No hay personas cargadas. Pedile a un administrador que dé de alta al personal.</p>') + '</div>' +
     '<div class="fila-botones"><button class="boton secundario" data-m="cancelar">Cancelar</button></div>',
     function (m) {
       m.addEventListener('click', function (ev) {
-        if (ev.target.closest('[data-m="cancelar"]')) return cerrarModal();
         var b = ev.target.closest('.boton-persona');
-        if (!b) return;
-        var persona = personas.filter(function (p) { return p.id === b.getAttribute('data-id'); })[0];
-        tecladoPin(persona.nombre, 'Ingresá tu PIN', function (pin) {
-          return api('identificar', { usuarioId: persona.id, pin: pin }).then(function (d) {
-            E.operador = { token: d.operador, id: d.id, nombre: d.nombre, minutos: d.minutos, vence: Date.now() + d.minutos * 60000 };
-            cerrarModal();
-            pintarEncabezado();
-            aviso('Hola, ' + d.nombre + '.', 'ok');
-            if (luego) luego();
-          });
-        });
+        if (b) luego(personas.filter(function (p) { return p.id === b.getAttribute('data-id'); })[0]);
       });
     });
+}
+
+/** Pide nombre y PIN; al terminar ejecuta "luego". */
+function identificar(luego) {
+  elegirPersona('¿Quién está cargando?', function (persona) {
+    tecladoPin(persona.nombre, 'Ingresá tu PIN', function (pin) {
+      return api('identificar', { usuarioId: persona.id, pin: pin }).then(function (d) {
+        E.operador = { token: d.operador, id: d.id, nombre: d.nombre, minutos: d.minutos, vence: Date.now() + d.minutos * 60000 };
+        cerrarModal();
+        pintarEncabezado();
+        aviso('Hola, ' + d.nombre + '.', 'ok');
+        if (luego) luego();
+      });
+    });
+  });
 }
 
 /** Teclado numérico grande. alConfirmar(pin) devuelve una promesa; si falla, se muestra el error. */
@@ -356,25 +369,15 @@ function tecladoPin(titulo, subtitulo, alConfirmar) {
 }
 
 function cambiarMiPin() {
-  var personas = E.info.personas || [];
-  modal('<h2>Cambiar mi PIN</h2><p>Tocá tu nombre.</p><div class="grilla-personas">' + personas.map(function (p) {
-    return '<button class="boton-persona" data-id="' + esc(p.id) + '">' + esc(p.nombre) + '</button>';
-  }).join('') + '</div><div class="fila-botones"><button class="boton secundario" data-m="cancelar">Cancelar</button></div>',
-  function (m) {
-    m.addEventListener('click', function (ev) {
-      if (ev.target.closest('[data-m="cancelar"]')) return cerrarModal();
-      var b = ev.target.closest('.boton-persona');
-      if (!b) return;
-      var persona = personas.filter(function (p) { return p.id === b.getAttribute('data-id'); })[0];
-      tecladoPin(persona.nombre, 'Ingresá tu PIN ACTUAL', function (actual) {
-        tecladoPin('PIN nuevo', 'Elegí un PIN nuevo (4 a 6 números)', function (nuevo) {
-          tecladoPin('Repetí el PIN nuevo', 'Escribilo otra vez para confirmar', function (repetido) {
-            if (repetido !== nuevo) return Promise.reject(new Error('No coincide con el PIN nuevo. Probá de nuevo.'));
-            return api('cambiarMiPin', { usuarioId: persona.id, pinActual: actual, pinNuevo: nuevo }).then(function () {
-              cerrarModal(); aviso('PIN cambiado ✓', 'ok');
-            }).catch(function (err) {
-              cerrarModal(); mensajeModal('No se pudo cambiar el PIN', err.message, 'texto-error');
-            });
+  elegirPersona('Cambiar mi PIN', function (persona) {
+    tecladoPin(persona.nombre, 'Ingresá tu PIN ACTUAL', function (actual) {
+      tecladoPin('PIN nuevo', 'Elegí un PIN nuevo (4 a 6 números)', function (nuevo) {
+        tecladoPin('Repetí el PIN nuevo', 'Escribilo otra vez para confirmar', function (repetido) {
+          if (repetido !== nuevo) return Promise.reject(new Error('No coincide con el PIN nuevo. Probá de nuevo.'));
+          return api('cambiarMiPin', { usuarioId: persona.id, pinActual: actual, pinNuevo: nuevo }).then(function () {
+            cerrarModal(); aviso('PIN cambiado ✓', 'ok');
+          }).catch(function (err) {
+            cerrarModal(); mensajeModal('No se pudo cambiar el PIN', err.message, 'texto-error');
           });
         });
       });
@@ -423,12 +426,12 @@ function pintarPlanilla() {
   var filasHtml;
   if (esLibre) {
     E.numNuevas = 0;
-    filasHtml = d.filas.map(function (f, i) { return filaHtml({ nombre: 'Registro ' + (i + 1), corto: String(i + 1), activo: true }, f, camposFila); }).join('');
+    filasHtml = d.filas.map(function (f, i) { return filaHtml({ nombre: 'Registro ' + (i + 1), corto: String(i + 1), activo: true }, f); }).join('');
     // Si no hay nada cargado hoy, ya aparece una fila vacía para empezar.
-    if (d.puedeCargar && !esMapa() && !d.filas.some(function (f) { return f.estado !== 'Anulado'; })) filasHtml += filaNuevaHtml(camposFila);
+    if (d.puedeCargar && !esMapa() && !d.filas.some(function (f) { return f.estado !== 'Anulado'; })) filasHtml += filaNuevaHtml();
     else if (esControl && !d.filas.length) filasHtml = '<tr><td class="sin-registro">No se completó ese día.</td></tr>';
   } else {
-    filasHtml = d.items.map(function (it) { return filaHtml(it, porItem[it.nombre.toLowerCase()], camposFila); }).join('');
+    filasHtml = d.items.map(function (it) { return filaHtml(it, porItem[it.nombre.toLowerCase()]); }).join('');
   }
 
   $app.innerHTML = '<section class="planilla' + (esControl ? ' es-control' : '') + '">' +
@@ -530,15 +533,15 @@ function stockHtml(p) {
 }
 
 /** Fila vacía para un registro libre nuevo. */
-function filaNuevaHtml(campos) {
+function filaNuevaHtml() {
   E.numNuevas = (E.numNuevas || 0) + 1;
   var n = E.planilla.filas.length + E.numNuevas;
-  return filaHtml({ nombre: 'Registro ' + n, corto: String(n), activo: true, nueva: true }, null, campos);
+  return filaHtml({ nombre: 'Registro ' + n, corto: String(n), activo: true, nueva: true }, null);
 }
 
 function agregarRegistro() {
   var tbody = $app.querySelector('.tabla-planilla tbody');
-  tbody.insertAdjacentHTML('beforeend', filaNuevaHtml(camposDe('fila')));
+  tbody.insertAdjacentHTML('beforeend', filaNuevaHtml());
   var tr = tbody.lastElementChild;
   tr.querySelectorAll('.segmentado').forEach(pintarSegmentado);
   aplicarCondiciones(tr);
@@ -681,12 +684,9 @@ function tocarLugar(b) {
     '<label>Fecha de salida de salmuera<input type="date" name="salida" required min="' + esc(E.planilla.hoy) + '"></label>' +
     '<label>Responsable<select name="responsable" required><option value="">—</option>' + cResp.opciones.map(function (o) {
       return '<option' + (o === valorInicial(cResp) ? ' selected' : '') + '>' + esc(o) + '</option>'; }).join('') + '</select></label>' +
-    '<p class="msj-error form-error"></p>' +
-    '<div class="fila-botones"><button type="button" class="boton secundario" data-m="cancelar">Cancelar</button>' +
-    '<button type="submit" class="boton principal">Guardar</button></div></form>',
+    pieFormulario('Guardar'),
     function (m) {
       var f = m.querySelector('form');
-      m.querySelector('[data-m="cancelar"]').onclick = cerrarModal;
       f.onsubmit = function (ev) {
         ev.preventDefault();
         var boton = f.querySelector('[type="submit"]');
@@ -709,7 +709,6 @@ function lugarOcupado(q, donde) {
     '<div class="fila-botones"><button type="button" class="boton secundario" data-m="cancelar">Cerrar</button>' +
     '<button type="button" class="boton principal" data-m="salio">✔ Salió de salmuera</button></div>',
     function (m) {
-      m.querySelector('[data-m="cancelar"]').onclick = cerrarModal;
       m.querySelector('[data-m="salio"]').onclick = function (ev) {
         var boton = ev.target;
         boton.disabled = true; boton.textContent = 'Guardando…';
@@ -750,7 +749,7 @@ function cabeceraPapel(pl) {
     '</div>';
 }
 
-function filaHtml(item, fila, campos) {
+function filaHtml(item, fila) {
   var d = E.planilla;
   var anulada = fila && fila.estado === 'Anulado';
   var editable = d.puedeCargar && (fila ? fila.puedeEditar : item.activo);
@@ -865,7 +864,7 @@ function marcarHora(b) {
       } else {
         // tina nueva recién guardada; lo demás que esté sin guardar queda como estaba
         d.filas.push(nueva); d.encabezado = r.encabezado; E.numNuevas = Math.max(0, (E.numNuevas || 0) - 1);
-        cambiarPorGuardada(tr, nueva, campos);
+        cambiarPorGuardada(tr, nueva);
       }
       aviso(c.etiqueta + ': ' + r.marcada.hora + ' ✓', 'ok');
       mostrarAlertas(r);
@@ -888,9 +887,9 @@ function repintarEnElLugar(datos) {
 }
 
 /** Cambia en pantalla una fila nueva por el registro que se acaba de guardar. */
-function cambiarPorGuardada(tr, guardada, campos) {
+function cambiarPorGuardada(tr, guardada) {
   var n = tr.getAttribute('data-item');
-  tr.insertAdjacentHTML('afterend', filaHtml({ nombre: n, corto: n.replace('Registro ', ''), activo: true }, guardada, campos));
+  tr.insertAdjacentHTML('afterend', filaHtml({ nombre: n, corto: n.replace('Registro ', ''), activo: true }, guardada));
   var puesta = tr.nextElementSibling;
   tr.remove();
   puesta.querySelectorAll('.segmentado').forEach(pintarSegmentado);
@@ -1365,12 +1364,9 @@ function reabrirDia() {
   modal('<h2>Reabrir ' + esc(d.planilla.codigo) + ' del ' + esc(fechaLarga(d.fecha)) + '</h2><form class="formulario">' +
     '<p class="modal-texto">Vas a poder corregir ese día hasta las 24 h de hoy. El motivo queda en el historial junto a cada cambio.</p>' +
     '<label>Motivo de la corrección<textarea name="motivo" rows="3" required minlength="5" placeholder="Ej.: litros mal cargados en un tambo"></textarea></label>' +
-    '<p class="msj-error form-error"></p>' +
-    '<div class="fila-botones"><button type="button" class="boton secundario" data-m="cancelar">Cancelar</button>' +
-    '<button type="submit" class="boton principal">Reabrir</button></div></form>',
+    pieFormulario('Reabrir'),
     function (m) {
       var f = m.querySelector('form');
-      m.querySelector('[data-m="cancelar"]').onclick = cerrarModal;
       f.onsubmit = function (ev) {
         ev.preventDefault();
         var boton = f.querySelector('[type="submit"]');
@@ -1395,12 +1391,9 @@ function dialogoImprimir() {
     '<p><button type="button" class="boton chico-b" data-m="mes">Todo este mes</button></p>' +
     (partesGrupo(d.planilla).length > 1 ? '<label class="check"><input type="checkbox" name="todo" checked> Incluir todas las partes (' +
       esc(partesGrupo(d.planilla).map(function (p) { return p.pestana || p.nombre; }).join(', ')) + ')</label>' : '') +
-    '<p class="msj-error form-error"></p>' +
-    '<div class="fila-botones"><button type="button" class="boton secundario" data-m="cancelar">Cancelar</button>' +
-    '<button type="submit" class="boton principal">Ver</button></div></form>',
+    pieFormulario('Ver'),
     function (m) {
       var f = m.querySelector('form');
-      m.querySelector('[data-m="cancelar"]').onclick = cerrarModal;
       m.querySelector('[data-m="mes"]').onclick = function () { f.desde.value = primeroDelMes; f.hasta.value = d.fecha; };
       f.onsubmit = function (ev) {
         ev.preventDefault();
@@ -1768,19 +1761,37 @@ function armarInformes(b) {
   });
 }
 
+/** Casillas "Todos" y una por sector. elegidos: nombres en minúscula. */
+function casillasSectores(titulo, textoTodos, elegidos) {
+  var todos = elegidos.indexOf('todos') >= 0;
+  return '<fieldset class="sectores"><legend>' + titulo + '</legend>' +
+    '<label class="check"><input type="checkbox" name="sectorTodos"' + (todos ? ' checked' : '') + '> ' + textoTodos + '</label>' +
+    '<div class="opciones-sector">' + E.admin.sectores.filter(function (s) { return s !== 'Todos'; }).map(function (s) {
+      return '<label class="check"><input type="checkbox" name="sector" value="' + esc(s) + '"' + (!todos && elegidos.indexOf(s.toLowerCase()) >= 0 ? ' checked' : '') + '> ' + esc(s) + '</label>';
+    }).join('') + '</div></fieldset>';
+}
+
+/** "Todos" y los sectores se excluyen: marcar uno desmarca el otro. Devuelve la función que lee lo elegido. */
+function conectarSectores(f) {
+  var cajas = Array.prototype.slice.call(f.querySelectorAll('[name="sector"]'));
+  f.sectorTodos.onchange = function () {
+    if (f.sectorTodos.checked) cajas.forEach(function (c) { c.checked = false; });
+  };
+  cajas.forEach(function (c) {
+    c.onchange = function () { if (c.checked) f.sectorTodos.checked = false; };
+  });
+  return function () {
+    return f.sectorTodos.checked ? ['Todos'] : cajas.filter(function (c) { return c.checked; }).map(function (c) { return c.value; });
+  };
+}
+
 function formularioPersona(u) {
   var nuevo = !u;
   u = u || { nombre: '', rol: 'Operario', email: '', sectores: [] };
   var elegidos = (u.sectores || []).map(function (s) { return s.toLowerCase(); });
-  var todos = elegidos.indexOf('todos') >= 0;
-  var sectores = E.admin.sectores.filter(function (s) { return s !== 'Todos'; });
   modal('<h2>' + (nuevo ? 'Nueva persona' : 'Editar persona') + '</h2><form class="formulario">' +
     '<label>Nombre y apellido<input name="nombre" required value="' + esc(u.nombre) + '" autocomplete="off"></label>' +
-    '<fieldset class="sectores"><legend>Sectores donde trabaja <span class="chico">(en las tablets de esos sectores aparece para cargar y como responsable)</span></legend>' +
-    '<label class="check"><input type="checkbox" name="sectorTodos"' + (todos ? ' checked' : '') + '> <b>Todos</b> (ej. jefe de planta)</label>' +
-    '<div class="opciones-sector">' + sectores.map(function (s) {
-      return '<label class="check"><input type="checkbox" name="sector" value="' + esc(s) + '"' + (!todos && elegidos.indexOf(s.toLowerCase()) >= 0 ? ' checked' : '') + '> ' + esc(s) + '</label>';
-    }).join('') + '</div></fieldset>' +
+    casillasSectores('Sectores donde trabaja <span class="chico">(en las tablets de esos sectores aparece para cargar y como responsable)</span>', '<b>Todos</b> (ej. jefe de planta)', elegidos) +
     '<label>Rol<select name="rol"><option' + (u.rol === 'Operario' ? ' selected' : '') + '>Operario</option>' +
     '<option' + (u.rol === 'Administrador' ? ' selected' : '') + '>Administrador</option></select></label>' +
     '<label>Email de Google <span class="chico">(obligatorio para administradores: con ese email entra a administrar y recibe las alertas)</span>' +
@@ -1788,23 +1799,13 @@ function formularioPersona(u) {
     (nuevo ? '<label>PIN inicial (4 a 6 números) <span class="chico">(se lo das en persona; después lo puede cambiar)</span>' +
       '<input name="pin" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="off"></label>' +
       '<label>Repetir PIN<input name="pin2" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="off"></label>' : '') +
-    '<p class="msj-error form-error"></p>' +
-    '<div class="fila-botones"><button type="button" class="boton secundario" data-m="cancelar">Cancelar</button>' +
-    '<button type="submit" class="boton principal">Guardar</button></div></form>',
+    pieFormulario('Guardar'),
     function (m) {
       var f = m.querySelector('form');
-      var cajas = m.querySelectorAll('[name="sector"]');
-      // "Todos" y los sectores se excluyen: marcar uno desmarca el otro (nada queda bloqueado).
-      f.sectorTodos.onchange = function () {
-        if (f.sectorTodos.checked) Array.prototype.forEach.call(cajas, function (c) { c.checked = false; });
-      };
-      Array.prototype.forEach.call(cajas, function (c) {
-        c.onchange = function () { if (c.checked) f.sectorTodos.checked = false; };
-      });
-      m.querySelector('[data-m="cancelar"]').onclick = cerrarModal;
+      var sectoresElegidos = conectarSectores(f);
       f.onsubmit = function (ev) {
         ev.preventDefault();
-        var sect = f.sectorTodos.checked ? ['Todos'] : Array.prototype.filter.call(cajas, function (c) { return c.checked; }).map(function (c) { return c.value; });
+        var sect = sectoresElegidos();
         if (!sect.length) { m.querySelector('.form-error').textContent = 'Elegí al menos un sector, o "Todos".'; return; }
         var datos = { id: nuevo ? '' : u.id, nombre: f.nombre.value, rol: f.rol.value, email: f.email.value, sectores: sect };
         if (nuevo) {
@@ -1820,12 +1821,9 @@ function formularioPin(u) {
   modal('<h2>Cambiar PIN de ' + esc(u.nombre) + '</h2><form class="formulario">' +
     '<label>PIN nuevo (4 a 6 números)<input name="pin" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="off" required></label>' +
     '<label>Repetir PIN<input name="pin2" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="off" required></label>' +
-    '<p class="msj-error form-error"></p>' +
-    '<div class="fila-botones"><button type="button" class="boton secundario" data-m="cancelar">Cancelar</button>' +
-    '<button type="submit" class="boton principal">Guardar PIN</button></div></form>',
+    pieFormulario('Guardar PIN'),
     function (m) {
       var f = m.querySelector('form');
-      m.querySelector('[data-m="cancelar"]').onclick = cerrarModal;
       f.onsubmit = function (ev) {
         ev.preventDefault();
         if (f.pin.value !== f.pin2.value) { m.querySelector('.form-error').textContent = 'Los dos PIN no coinciden.'; return; }
@@ -1838,32 +1836,17 @@ function formularioTablet(t) {
   var nuevo = !t;
   t = t || { email: '', sector: '', descripcion: '' };
   var elegidos = String(t.sector || '').split(',').map(function (s) { return s.trim().toLowerCase(); }).filter(String);
-  var todos = elegidos.indexOf('todos') >= 0;
-  var sectores = E.admin.sectores.filter(function (s) { return s !== 'Todos'; });
   modal('<h2>' + (nuevo ? 'Agregar tablet' : 'Editar tablet') + '</h2><form class="formulario">' +
     '<label>Email de Google de la tablet<input name="email" type="email" required value="' + esc(t.email) + '"' + (nuevo ? '' : ' readonly') + '></label>' +
-    '<fieldset class="sectores"><legend>Sectores <span class="chico">(la tablet muestra las planillas y las personas de esos sectores; ej. una tablet para Tinas y Pasteurizador)</span></legend>' +
-    '<label class="check"><input type="checkbox" name="sectorTodos"' + (todos ? ' checked' : '') + '> <b>Todos</b> (ve todas las planillas)</label>' +
-    '<div class="opciones-sector">' + sectores.map(function (s) {
-      return '<label class="check"><input type="checkbox" name="sector" value="' + esc(s) + '"' + (!todos && elegidos.indexOf(s.toLowerCase()) >= 0 ? ' checked' : '') + '> ' + esc(s) + '</label>';
-    }).join('') + '</div></fieldset>' +
+    casillasSectores('Sectores <span class="chico">(la tablet muestra las planillas y las personas de esos sectores; ej. una tablet para Tinas y Pasteurizador)</span>', '<b>Todos</b> (ve todas las planillas)', elegidos) +
     '<label>Descripción <span class="chico">(ej. "Tablet recibo de leche")</span><input name="descripcion" value="' + esc(t.descripcion) + '"></label>' +
-    '<p class="msj-error form-error"></p>' +
-    '<div class="fila-botones"><button type="button" class="boton secundario" data-m="cancelar">Cancelar</button>' +
-    '<button type="submit" class="boton principal">Guardar</button></div></form>',
+    pieFormulario('Guardar'),
     function (m) {
       var f = m.querySelector('form');
-      var cajas = m.querySelectorAll('[name="sector"]');
-      f.sectorTodos.onchange = function () {
-        if (f.sectorTodos.checked) Array.prototype.forEach.call(cajas, function (c) { c.checked = false; });
-      };
-      Array.prototype.forEach.call(cajas, function (c) {
-        c.onchange = function () { if (c.checked) f.sectorTodos.checked = false; };
-      });
-      m.querySelector('[data-m="cancelar"]').onclick = cerrarModal;
+      var sectoresElegidos = conectarSectores(f);
       f.onsubmit = function (ev) {
         ev.preventDefault();
-        var sect = f.sectorTodos.checked ? ['Todos'] : Array.prototype.filter.call(cajas, function (c) { return c.checked; }).map(function (c) { return c.value; });
+        var sect = sectoresElegidos();
         if (!sect.length) { m.querySelector('.form-error').textContent = 'Elegí al menos un sector, o "Todos".'; return; }
         enviarAdmin('adminGuardarDispositivo', { email: f.email.value, sectores: sect, descripcion: f.descripcion.value }, m, 'tablets');
       };
@@ -1918,14 +1901,11 @@ function formularioPlanilla(p) {
     '<label>Redactó / Elaboró<input name="elaboro" value="' + esc(p['Elaboró']) + '"></label>' +
     '<label>Revisó<input name="reviso" value="' + esc(p['Revisó']) + '"></label>' +
     '<label>Aprobó<input name="aprobo" value="' + esc(p['Aprobó']) + '"></label>' +
-    '<p class="msj-error form-error"></p>' +
-    '<div class="fila-botones"><button type="button" class="boton secundario" data-m="cancelar">Cancelar</button>' +
-    '<button type="submit" class="boton principal">Guardar</button></div></form>',
+    pieFormulario('Guardar'),
     function (m) {
       var f = m.querySelector('form');
       var ver = function () { m.querySelector('.si-por-item').hidden = f.forma.value !== 'por_item'; };
       f.forma.onchange = ver; ver();
-      m.querySelector('[data-m="cancelar"]').onclick = cerrarModal;
       f.onsubmit = function (ev) {
         ev.preventDefault();
         enviarConfig('adminGuardarPlanilla', {
@@ -2026,9 +2006,7 @@ function formularioCampo(c) {
     (nuevo ? '<label>Dónde va<select name="nivel"><option value="Fila">En cada fila</option><option value="Encabezado">Una vez por día (ej. Observaciones)</option>' +
       (camposCfg(planillaId).some(function (x) { return x['Nivel'] === 'Detalle'; }) ? '<option value="Detalle">Dentro de cada fila (ej. tambos del camión)</option>' : '') +
       (camposCfg(planillaId).some(function (x) { return x['Nivel'] === 'Lista'; }) ? '<option value="Lista">En la lista del día (ej. insumos)</option>' : '') + '</select></label>' : '') +
-    '<p class="msj-error form-error"></p>' +
-    '<div class="fila-botones"><button type="button" class="boton secundario" data-m="cancelar">Cancelar</button>' +
-    '<button type="submit" class="boton principal">Guardar</button></div></form>',
+    pieFormulario('Guardar'),
     function (m) {
       var f = m.querySelector('form');
       f.obligatorio.value = grupo ? 'UNO' : (/^s[ií]$/i.test(ob) ? 'SÍ' : 'NO');
@@ -2039,7 +2017,6 @@ function formularioCampo(c) {
         m.querySelector('[data-si-ob="UNO"]').hidden = f.obligatorio.value !== 'UNO';
       };
       f.tipo.onchange = ver; f.obligatorio.onchange = ver; ver();
-      m.querySelector('[data-m="cancelar"]').onclick = cerrarModal;
       f.onsubmit = function (ev) {
         ev.preventDefault();
         var err = m.querySelector('.form-error');
@@ -2091,12 +2068,9 @@ function formularioRenombrarLista() {
     '<label>Nombre<input name="nombre" required maxlength="60" value="' + esc(viejo) + '"></label>' +
     (usan.length ? '<p class="chico">La usan: ' + esc(usan.join(', ')) + '. Siguen conectadas con el nombre nuevo.</p>' : '') +
     '<p class="chico">Este nombre se ve solo acá. El título que se ve en la tablet se cambia en Planillas → Campos → Editar.</p>' +
-    '<p class="msj-error form-error"></p>' +
-    '<div class="fila-botones"><button type="button" class="boton secundario" data-m="cancelar">Cancelar</button>' +
-    '<button type="submit" class="boton principal">Guardar</button></div></form>',
+    pieFormulario('Guardar'),
     function (m) {
       var f = m.querySelector('form');
-      m.querySelector('[data-m="cancelar"]').onclick = cerrarModal;
       f.onsubmit = function (ev) {
         ev.preventDefault();
         var nuevo = f.nombre.value.trim().replace(/\s+/g, ' ');
@@ -2115,12 +2089,9 @@ function formularioItem(it, listaNueva) {
   modal('<h2>' + (listaNueva ? 'Nueva lista' : (it ? 'Editar' : 'Agregar a ' + esc(lista))) + '</h2><form class="formulario">' +
     (listaNueva ? '<label>Nombre de la lista <span class="chico">(ej. Proveedores)</span><input name="lista" required></label>' : '') +
     '<label>' + (listaNueva ? 'Primer ítem' : 'Nombre') + '<input name="nombre" required value="' + esc(it ? it.nombre : '') + '"></label>' +
-    '<p class="msj-error form-error"></p>' +
-    '<div class="fila-botones"><button type="button" class="boton secundario" data-m="cancelar">Cancelar</button>' +
-    '<button type="submit" class="boton principal">Guardar</button></div></form>',
+    pieFormulario('Guardar'),
     function (m) {
       var f = m.querySelector('form');
-      m.querySelector('[data-m="cancelar"]').onclick = cerrarModal;
       f.onsubmit = function (ev) {
         ev.preventDefault();
         if (listaNueva) E.listaSel = f.lista.value.trim();
@@ -2139,22 +2110,27 @@ function mover(lista, id, dir, accion, datos) {
 }
 
 function enviarConfig(accion, datos, m, mensajeOk, antesDePintar) {
-  var boton = m ? m.querySelector('[type="submit"]') : null;
-  if (boton) { boton.disabled = true; boton.textContent = 'Guardando…'; }
-  return api(accion, datos).then(function (c) {
-    E.config = c; E.infoVieja = true; cerrarModal(); // el inicio pide los datos de nuevo al volver
-    if (antesDePintar) antesDePintar(); pintarAdmin(E.adminTab); aviso(mensajeOk || 'Guardado ✓', 'ok');
-  }).catch(function (err) {
-    if (boton) { boton.disabled = false; boton.textContent = 'Guardar'; }
-    if (m) m.querySelector('.form-error').textContent = err.message; else manejarError(err);
+  return enviarCambio(accion, datos, m, mensajeOk, function (c) {
+    E.config = c; E.infoVieja = true; // el inicio pide los datos de nuevo al volver
+    if (antesDePintar) antesDePintar();
+    return E.adminTab;
   });
 }
 
 function enviarAdmin(accion, datos, m, pestana, mensajeOk) {
+  return enviarCambio(accion, datos, m, mensajeOk, function (d) {
+    E.admin = d; E.config = null; // las listas (ej. Responsables) pueden haber cambiado
+    return pestana;
+  });
+}
+
+/** Guarda un cambio de Administración. alGuardar recibe la respuesta y devuelve la pestaña a mostrar. */
+function enviarCambio(accion, datos, m, mensajeOk, alGuardar) {
   var boton = m ? m.querySelector('[type="submit"]') : null;
   if (boton) { boton.disabled = true; boton.textContent = 'Guardando…'; }
-  return api(accion, datos).then(function (d) {
-    E.admin = d; E.config = null; cerrarModal(); pintarAdmin(pestana); // las listas (ej. Responsables) pueden haber cambiado
+  return api(accion, datos).then(function (r) {
+    cerrarModal();
+    pintarAdmin(alGuardar(r));
     aviso(mensajeOk || 'Guardado ✓', 'ok');
   }).catch(function (err) {
     if (boton) { boton.disabled = false; boton.textContent = 'Guardar'; }

@@ -17,7 +17,7 @@ var CABECERAS = {
     'Edición compartida', 'Nombre del detalle', 'Nombre de la lista', 'Imprimir como ficha', 'Firmas al imprimir', 'Grupo', 'Pestaña', 'Vista'],
   Config_Campos: ['ID planilla', 'ID campo', 'Etiqueta', 'Tipo', 'Lista o valores', 'Obligatorio',
     'Suma total', 'Mínimo', 'Máximo', 'Decimales', 'Alerta si', 'Valor inicial', 'Nivel', 'Orden', 'Activo',
-    'Mostrar si', 'Firma posterior', 'Viene de', 'Sección', 'Varios', 'Hora con botón', 'Avisar fuera de rango', 'Medir desde'],
+    'Mostrar si', 'Firma posterior', 'Viene de', 'Sección', 'Varios', 'Hora con botón', 'Avisar fuera de rango', 'Medir desde', 'Completar después'],
   Listas: ['Lista', 'ID', 'Nombre', 'Activo', 'Orden'],
   Usuarios: ['ID', 'Nombre', 'Rol', 'Email', 'Activo', 'PIN (protegido)', 'Creado el', 'Modificado el', 'Sectores'],
   Dispositivos: ['Email', 'Sector', 'Descripción', 'Activo', 'Creado el'],
@@ -178,6 +178,7 @@ function config_() {
       nivel: nivelCampo_(c['Nivel']),
       orden: Number(c['Orden']) || 999, activo: esSi_(c['Activo']),
       mostrarSi: condicion_(c['Mostrar si']), firmaPosterior: esSi_(c['Firma posterior']),
+      completaDespues: esSi_(c['Completar después']) && nivelCampo_(c['Nivel']) === 'fila', // si quedó vacío, se puede completar en los días siguientes (DIAS_COMPLETAR)
       vieneDe: texto_(c['Viene de']),
       horaBoton: esSi_(c['Hora con botón']) && texto_(c['Tipo']).toLowerCase() === 'hora' && nivelCampo_(c['Nivel']) === 'fila', // la hora no se escribe: se marca con un botón
       avisaRango: esSi_(c['Avisar fuera de rango']) && /^(numero|hora)$/i.test(texto_(c['Tipo'])), // fuera de mínimo/máximo: avisa, pero deja guardar

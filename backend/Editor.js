@@ -202,6 +202,10 @@ function accAdminGuardarCampo_(p) {
     datos['Hora con botón'] = p.horaBoton && tipo === 'hora' && nivel === 'Fila' ? 'SÍ' : 'NO';
     if (datos['Hora con botón'] === 'SÍ') datos['Obligatorio'] = 'NO'; // se va marcando a medida que pasa cada etapa
   }
+  if (p.completaDespues !== undefined) {
+    datos['Completar después'] = p.completaDespues && nivel === 'Fila' ? 'SÍ' : 'NO';
+    if (datos['Completar después'] === 'SÍ' && datos['Obligatorio'] === 'SÍ') datos['Obligatorio'] = 'NO'; // si no, no dejaría guardar el resto
+  }
   if (p.avisaRango !== undefined) {
     datos['Avisar fuera de rango'] = p.avisaRango && (tipo === 'numero' || tipo === 'hora') ? 'SÍ' : 'NO';
   }

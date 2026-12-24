@@ -419,7 +419,7 @@ function pintarPlanilla() {
   var porItem = {};
   d.filas.forEach(function (f) { porItem[f.item.toLowerCase()] = f; });
   var hayTotales = camposFila.some(function (c) { return c.suma; });
-  var hayFirmas = d.filas.some(function (f) { return f.puedeFirmar; });
+  var hayParaCompletar = d.filas.some(function (f) { return f.completables.length; });
   var filasHtml;
   if (esLibre) {
     E.numNuevas = 0;
@@ -460,7 +460,7 @@ function pintarPlanilla() {
     camposEnc.filter(function (c) { return !esCampoStock(c); }).map(campoEncabezado).join('') +
     '<div class="barra-guardar"><button class="boton secundario" data-accion="volver">← Volver</button>' +
     '<span id="estado-cambios" class="estado-cambios"></span>' +
-    (d.puedeCargar || hayFirmas ? '<button class="boton principal" data-accion="guardar">💾 Guardar</button>' : '') + '</div>' +
+    (d.puedeCargar || hayParaCompletar ? '<button class="boton principal" data-accion="guardar">💾 Guardar</button>' : '') + '</div>' +
     '</section>';
 
   var sec = $app.querySelector('.planilla');
@@ -754,7 +754,7 @@ function filaHtml(item, fila, campos) {
   var d = E.planilla;
   var anulada = fila && fila.estado === 'Anulado';
   var editable = d.puedeCargar && (fila ? fila.puedeEditar : item.activo);
-  var firmable = !!(fila && fila.puedeFirmar);
+  var completable = function (c) { return !!fila && fila.completables.indexOf(c.id) >= 0; };
   var estado = fila
     ? (anulada ? '<span class="anulado">ANULADO</span><br><small>por ' + esc(fila.modificadoPor) + '</small>'
       : '<span class="ok-guardado">✓ ' + esc(fila.creadoPor) + '</span><br><small>' + esc(fila.creadoEl.slice(-5)) +
@@ -773,8 +773,8 @@ function filaHtml(item, fila, campos) {
       if (c.vieneDe) return '<td>' + controlCalculado(c, fila ? fila.valores[c.id] : valorCalculado(c, item)) + '</td>';
       var valor = fila ? fila.valores[c.id] : valorInicial(c);
       if (c.horaBoton && !d.corrigeHoras) return '<td>' + controlHora(c, valor, fila, editable && !anulada) + '</td>';
-      if (c.firmaPosterior) return '<td>' + controlFirma(c, valor, !anulada && (editable || firmable)) + '</td>';
-      return '<td>' + control(c, valor, !editable, !fila && valor !== '') + minutosHtml(c, fila) + '</td>';
+      if (c.firmaPosterior) return '<td>' + controlFirma(c, valor, !anulada && (editable || completable(c))) + '</td>';
+      return '<td>' + control(c, valor, !editable && !completable(c), !fila && valor !== '') + minutosHtml(c, fila) + '</td>';
   }
 }
 
@@ -1344,7 +1344,9 @@ function quitarLinea(b) {
 function cierreHtml() {
   var d = E.planilla;
   if (d.cerrado) {
-    return '<div class="banner-cerrado">🔒 Este día está cerrado: ya no se puede cambiar.' +
+    var faltan = camposDe('fila').filter(function (c) { return c.completaDespues && d.filas.some(function (f) { return f.completables.indexOf(c.id) >= 0; }); });
+    return (faltan.length ? '<div class="banner-reabierto">✏ Todavía se puede completar <b>' + esc(faltan.map(function (c) { return c.etiqueta; }).join(' · ')) + '</b> donde quedó vacío. Elegí el valor y tocá Guardar.</div>' : '') +
+      '<div class="banner-cerrado">🔒 Este día está cerrado: ' + (faltan.length ? 'lo demás ya no se puede cambiar.' : 'ya no se puede cambiar.') +
       (d.puedeReabrir ? ' <button class="boton chico-b" data-accion="reabrir">🔓 Reabrir para corregir</button>'
         : ' Si hay que corregir algo, pedíselo a un administrador.') + '</div>';
   }
@@ -1352,7 +1354,10 @@ function cierreHtml() {
     return '<div class="banner-reabierto">🔓 Día reabierto hoy por ' + esc(d.reapertura.por) + '. Motivo: <b>' + esc(d.reapertura.motivo) +
       '</b>. Se puede corregir hasta las 24 h; cada cambio queda en el historial con este motivo.</div>';
   }
-  return '';
+  return (d.sinCompletar || []).map(function (s) {
+    return '<div class="banner-reabierto">✏ Del ' + esc(fechaCorta(s.fecha)) + ' quedó sin completar <b>' + esc(s.campo) + '</b> (' + s.cantidad + '). ' +
+      '<button class="boton chico-b" data-accion="ver-fecha" data-fecha="' + esc(s.fecha) + '">Completar</button></div>';
+  }).join('');
 }
 
 function reabrirDia() {
@@ -1964,6 +1969,7 @@ function htmlCampos(planillaId) {
       if (c['Valor inicial'] === 'operador') det.push('Preselecciona a quien carga');
       if (c['Mostrar si']) det.push('Solo si ' + c['Mostrar si']);
       if (SI(c['Firma posterior'])) det.push('Firma posterior');
+      if (SI(c['Completar después'])) det.push('Se puede completar hasta 3 días después');
       if (SI(c['Varios'])) det.push('Se puede elegir más de uno');
       if (SI(c['Hora con botón'])) det.push('Se marca con botón');
       if (SI(c['Avisar fuera de rango'])) det.push(c['Mínimo'] || c['Máximo'] ? 'Avisa fuera de rango' : '⚠ Falta poner el mínimo y el máximo');
@@ -2011,6 +2017,7 @@ function formularioCampo(c) {
     '<div class="dos-columnas"><label>Mínimo <span class="chico">(minutos)</span><input name="minH" inputmode="numeric" value="' + esc(c['Mínimo']) + '"></label>' +
     '<label>Máximo <span class="chico">(minutos)</span><input name="maxH" inputmode="numeric" value="' + esc(c['Máximo']) + '"></label></div>' +
     '<label class="check"><input type="checkbox" name="avisaH"' + (SI(c['Avisar fuera de rango']) ? ' checked' : '') + '> Avisar si tardó menos o más: se ve en rojo y manda email a los administradores</label></div>' +
+    (c['Nivel'] === 'Fila' ? '<label class="check"><input type="checkbox" name="completaDespues"' + (SI(c['Completar después']) ? ' checked' : '') + '> Si quedó vacío, se puede completar hasta 3 días después (ej. un análisis que se lee al otro día)</label>' : '') +
     '<label>Alerta si el valor es <span class="chico">(ej. Positivo; manda email a los administradores)</span><input name="alertaSi" value="' + esc(c['Alerta si']) + '"></label>' +
     '<label>Mostrar solo si <span class="chico">(opcional: el campo se completa solo cuando otro tiene cierto valor)</span><div class="dos-columnas">' +
     '<select name="condCampo"><option value="">— siempre —</option>' + otros.map(function (o) {
@@ -2042,7 +2049,7 @@ function formularioCampo(c) {
           planilla: planillaId, id: nuevo ? '' : c['ID campo'], etiqueta: f.etiqueta.value, tipo: f.tipo.value, lista: f.lista.value,
           obligatorio: f.obligatorio.value === 'UNO' ? 'Uno de: ' + f.grupo.value.trim() : f.obligatorio.value,
           min: f.tipo.value === 'hora' ? f.minH.value : f.min.value, max: f.tipo.value === 'hora' ? f.maxH.value : f.max.value, medirDesde: f.medirDesde.value, decimales: f.decimales.value, suma: f.suma.checked, alertaSi: f.alertaSi.value,
-          valorInicial: f.valorInicial.checked ? 'operador' : '', firmaPosterior: f.firmaPosterior.checked, varios: f.varios.checked, horaBoton: f.horaBoton.checked, avisaRango: f.tipo.value === 'hora' ? f.avisaH.checked : f.avisaRango.checked,
+          valorInicial: f.valorInicial.checked ? 'operador' : '', firmaPosterior: f.firmaPosterior.checked, varios: f.varios.checked, horaBoton: f.horaBoton.checked, completaDespues: !!(f.completaDespues && f.completaDespues.checked), avisaRango: f.tipo.value === 'hora' ? f.avisaH.checked : f.avisaRango.checked,
           mostrarSi: f.condCampo.value ? f.condCampo.value + ' = ' + f.condValor.value.trim() : '',
           nivel: f.nivel ? f.nivel.value : '', seccion: f.seccion ? f.seccion.value : ''
         }, m);
@@ -2170,6 +2177,7 @@ var ACCIONES = {
   'agregar-registro': agregarRegistro,
   imprimir: dialogoImprimir,
   'imprimir-ya': function () { window.print(); },
+  'ver-fecha': function (b) { var id = E.planilla.planilla.id, f = b.getAttribute('data-fecha'); salirDePlanilla(function () { abrirPlanilla(id, f); }); },
   'volver-planilla': function () { pintarPlanilla(); },
   'agregar-linea': agregarLinea,
   'agregar-lista': agregarALista,

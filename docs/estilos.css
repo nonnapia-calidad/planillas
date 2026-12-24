@@ -261,7 +261,7 @@ tr.anulada > th, tr.anulada > td:not(.col-estado) { color: var(--gris); text-dec
 .imp-vacio { padding: 20px; text-align: center; }
 
 @media print {
-  @page { size: A4 landscape; margin: 8mm; }
+  @page { size: A4 landscape; margin: 15mm; }
   body { background: #fff !important; }
   #encabezado, #aviso, #modal, .no-imprimir { display: none !important; }
   main#app { padding: 0 !important; margin: 0 !important; max-width: none !important; }

@@ -94,10 +94,11 @@ function accAbrirPlanilla_(p, ses) {
     var f = filaParaCliente_(e, mc.mapa, pl, camposFila);
     f.puedeEditar = puedeEditar_(f, ctx);
     f.puedeAnular = puedeAnular_(f, ctx);
-    // Firma posterior (ej. Jefe de planta): cualquiera identificado puede firmar lo que falte, aunque no lo haya cargado.
-    f.puedeFirmar = !f.puedeEditar && f.estado !== 'Anulado' && camposFila.some(function (c) {
-      return c.firmaPosterior && f.valores[c.id] === '';
-    });
+    // Lo que quedó vacío y se puede completar después (firmas, lactofermentación): cualquiera identificado, aunque no lo haya cargado.
+    f.completables = f.puedeEditar || f.estado === 'Anulado' ? [] : camposFila.filter(function (c) {
+      return f.valores[c.id] === '' && seCompletaDespues_(c, clave) && campoVisible_(c, f.valores);
+    }).map(function (c) { return c.id; });
+    f.puedeFirmar = f.completables.length > 0; // para las tablets que todavía tengan abierta una versión anterior de la pantalla
     if (camposDet.length) f.detalle = (detalles[f.id] || []).map(lineaParaCliente_);
     return f;
   });
@@ -152,6 +153,7 @@ function accAbrirPlanilla_(p, ses) {
     fecha: clave, hoy: hoyClave_(), operador: op.nombre,
     campos: todosLosCampos, items: items, filas: filas, calculados: calculados,
     encabezado: encabezado, lista: lista,
+    sinCompletar: esHoy ? sinCompletar_(pl, camposFila, clave) : [],
     // R-010: lo que sigue en las piletas (de cualquier día), para el mapa
     enSalmuera: pl.vista === VISTA_MAPA_SALADO ? quesosEnSalmuera_(pl, camposFila, hoyClave_()) : null,
     // Producción general: la leche que entró ese día (sale sola de la R-001 / R-002) y el rendimiento del día
@@ -176,9 +178,9 @@ function accGuardarPlanilla_(p, ses, marcar) {
   var abierto = esHoy || !!reapertura;
   var ctx = { op: op, ses: ses, esHoy: esHoy, abierto: abierto, pl: pl };
   var puedeCargar = esHoy || (esAdmin_(op, ses) && abierto);
-  // Un día cerrado solo admite completar firmas pendientes (ej. Jefe de planta).
-  var soloFirmas = !(p.encabezado || p.lista || (p.filas || []).some(function (f) { return !f.id || f.anular || f.detalle; }));
-  if (!puedeCargar && !soloFirmas) {
+  // Un día cerrado solo admite completar lo que quedó pendiente (ej. firma del Jefe de planta, lactofermentación).
+  var soloCompletar = !(p.encabezado || p.lista || (p.filas || []).some(function (f) { return !f.id || f.anular || f.detalle; }));
+  if (!puedeCargar && !soloCompletar) {
     throw errorUsuario_(esAdmin_(op, ses)
       ? 'Ese día está cerrado. Para corregirlo, tocá "Reabrir" y escribí el motivo.'
       : 'Solo se puede cargar en la fecha de hoy. Para corregir otro día, pedíselo a un administrador.');
@@ -261,7 +263,7 @@ function accGuardarPlanilla_(p, ses, marcar) {
         controlarFirmas_(camposFila, limpio, anteriores ? anteriores.valores : {}, op, ses, nombreFila);
         if (previa) {
           var puede = puedeEditar_(anteriores, ctx);
-          if (!puede && ((det && det.cambia) || !soloFirma_(camposFila, anteriores, limpio))) {
+          if (!puede && ((det && det.cambia) || !soloCompleta_(camposFila, anteriores, limpio, clave))) {
             throw errorUsuario_(nombreFila + ': ' + (!abierto ? 'ese día está cerrado.' : 'no podés modificar este registro (lo cargó ' + anteriores.creadoPor + ').'));
           }
           cambios.push({ previa: previa, anteriores: anteriores, limpio: limpio, nombreFila: nombreFila, det: det });
@@ -515,14 +517,37 @@ function controlarFirmas_(campos, limpio, anteriores, op, ses, nombreFila) {
   });
 }
 
-/** True si lo único que cambia son firmas posteriores que estaban vacías. */
-function soloFirma_(campos, anteriores, limpio) {
+var DIAS_COMPLETAR = 3; // alcanza para lo que se lee después de un fin de semana
+
+/** Firma posterior: se completa cuando sea. "Completar después" (ej. lactofermentación): hasta DIAS_COMPLETAR días después. */
+function seCompletaDespues_(c, clave) {
+  return c.firmaPosterior || (c.completaDespues && clave >= sumarDias_(hoyClave_(), -DIAS_COMPLETAR));
+}
+
+/** Días anteriores con algo para completar después que sigue vacío: [{ fecha, campo, cantidad }]. */
+function sinCompletar_(pl, camposFila, hoy) {
+  var res = [];
+  var campos = camposFila.filter(function (c) { return c.completaDespues; });
+  if (!campos.length) return res;
+  var filas = leerEntre_(pl.hoja, sumarDias_(hoy, -DIAS_COMPLETAR), sumarDias_(hoy, -1), pl, camposFila);
+  campos.forEach(function (c) {
+    filas.forEach(function (f) {
+      if (f.estado === 'Anulado' || f.valores[c.id] !== '' || !campoVisible_(c, f.valores)) return;
+      var ya = res.filter(function (r) { return r.fecha === f.clave && r.campo === c.etiqueta; })[0];
+      if (ya) ya.cantidad++; else res.push({ fecha: f.clave, campo: c.etiqueta, cantidad: 1 });
+    });
+  });
+  return res;
+}
+
+/** True si lo único que cambia es algo que estaba vacío y se puede completar después. */
+function soloCompleta_(campos, anteriores, limpio, clave) {
   if (anteriores.estado === 'Anulado') return false;
   var hubo = false;
   var otros = campos.some(function (c) {
     var antes = comparable_(anteriores.valores[c.id]), despues = comparable_(limpio[c.id]);
     if (antes === despues) return false;
-    if (c.firmaPosterior && antes === '') { hubo = true; return false; }
+    if (antes === '' && seCompletaDespues_(c, clave)) { hubo = true; return false; }
     return true;
   });
   return hubo && !otros;
@@ -715,7 +740,7 @@ function campoParaCliente_(cfg, c, usados) {
   return {
     id: c.id, etiqueta: c.etiqueta, tipo: c.tipo, opciones: opciones, obligatorio: c.obligatorio, grupo: c.grupo,
     suma: c.suma, min: c.min, max: c.max, decimales: c.decimales, alertaSi: c.alertaSi,
-    valorInicial: c.valorInicial, nivel: c.nivel, mostrarSi: c.mostrarSi, firmaPosterior: c.firmaPosterior, vieneDe: c.vieneDe, seccion: c.seccion, varios: c.varios, horaBoton: c.horaBoton, avisaRango: c.avisaRango, medirDesde: c.medirDesde,
+    valorInicial: c.valorInicial, nivel: c.nivel, mostrarSi: c.mostrarSi, firmaPosterior: c.firmaPosterior, completaDespues: c.completaDespues, vieneDe: c.vieneDe, seccion: c.seccion, varios: c.varios, horaBoton: c.horaBoton, avisaRango: c.avisaRango, medirDesde: c.medirDesde,
     fijas: c.tipo === 'lista' && !cfg.listas[c.lista] // opciones escritas en el campo (ej. "Bueno, Malo"), no una lista
   };
 }

@@ -38,8 +38,7 @@ var ACCIONES = {
   adminLeerFunesil: { admin: true, fn: function (p) { return accAdminLeerFunesil_(p); } },
   adminArmarInformes: { admin: true, fn: function (p, s) { return accAdminArmarInformes_(p, s); } },
   // Producción semanal (leche, hormas, kilos y rinde)
-  adminProduccionSemanal: { admin: true, fn: function (p) { return accAdminProduccionSemanal_(p); } },
-  adminGuardarSobrante: { admin: true, fn: function (p, s) { return accAdminGuardarSobrante_(p, s); } }
+  adminProduccionSemanal: { admin: true, fn: function (p) { return accAdminProduccionSemanal_(p); } }
 };
 
 /** Al abrir la dirección del servidor en el navegador muestra si está funcionando (sin datos privados). */

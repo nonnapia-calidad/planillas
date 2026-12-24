@@ -53,7 +53,7 @@ function datosImpresion_(cfg, pl, desde, hasta) {
 
   if (pl.id === PLANILLA_PRODUCCION) {
     var stock = stockDeLeche_(cfg, desde, hasta);
-    Object.keys(porDia).forEach(function (k) { porDia[k].produccion = resumenDelDia_(cfg, k, porDia[k].filas, porDia[k].encabezado, stock); });
+    Object.keys(porDia).forEach(function (k) { porDia[k].produccion = resumenDelDia_(cfg, k, porDia[k].filas, stock); });
   }
 
   return {

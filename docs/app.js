@@ -457,7 +457,7 @@ function pintarPlanilla() {
     '</table></div>' +
     (esLibre && !esControl && !esMapa() && d.puedeCargar ? '<button class="boton secundario agregar-registro" data-accion="agregar-registro">+ Agregar registro</button>' : '') +
     listaDelDiaHtml() +
-    camposEnc.map(function (c) { return campoEncabezado(c); }).join('') +
+    camposEnc.filter(function (c) { return !esCampoStock(c); }).map(campoEncabezado).join('') +
     '<div class="barra-guardar"><button class="boton secundario" data-accion="volver">← Volver</button>' +
     '<span id="estado-cambios" class="estado-cambios"></span>' +
     (d.puedeCargar || hayFirmas ? '<button class="boton principal" data-accion="guardar">💾 Guardar</button>' : '') + '</div>' +
@@ -503,24 +503,30 @@ function lecheDelDiaHtml(p) {
       ? '<div class="leche-tambos">' + p.tambos.map(function (t) { return '<div><span>' + esc(t.nombre) + '</span><b>' + miles(t.litros) + '</b></div>'; }).join('') + '</div>' +
         '<p class="leche-total">Total: <b>' + miles(p.leche) + ' litros</b></p>'
       : '<p class="chico">Recibo todavía no cargó leche para este día.</p>') +
-    '<p class="rinde-dia">Kilos producidos: <b>' + (conDecimal(p.kilos) || '—') + '</b> · Litros elaborados: <b>' + (miles(p.litros) || '—') + '</b> · Rendimiento: <b>' + porciento(p.rinde) + '</b>' +
-    '<br><span class="chico">Se calcula al guardar, con las hormas y las tinas.</span></p>' + stockHtml(p.stock) + '</div>';
+    stockHtml(p) + '</div>';
 }
 
 function litrosTexto(v) { return v === null || v === undefined ? '—' : Math.round(v).toLocaleString('es-AR'); }
 
-/** Stock de leche del día: lo que quedó de ayer + lo que entró − lo que salió − lo elaborado. */
-function stockHtml(s) {
-  if (!s) return '';
-  var fila = function (txt, v, clase) { return '<div' + (clase ? ' class="' + clase + '"' : '') + '><span>' + txt + '</span><b>' + litrosTexto(v) + '</b></div>'; };
-  var dif = s.medido !== null && s.calculado !== null ? s.medido - s.calculado : 0;
-  return '<h3>Stock de leche (litros)</h3><div class="stock-leche">' +
-    fila('Stock inicial (quedó del día anterior)', s.inicial) + fila('+ Leche que entró', s.entro) + fila('− Salidas de leche', s.salio) +
-    fila('− Elaborados en tinas', s.elaborado) + fila('= Stock calculado', s.calculado, s.medido === null ? 'fuerte' : '') +
-    (s.medido !== null ? fila('Stock real medido' + (dif ? ' (diferencia ' + (dif > 0 ? '+' : '−') + litrosTexto(Math.abs(dif)) + ')' : ''), s.medido, 'fuerte') : '') + '</div>' +
-    (s.final === null ? '<p class="aviso-inf">Todavía no hay stock de partida. Escribí una vez, más abajo, el "Stock real de leche al cierre" y desde el día siguiente se calcula solo.</p>'
-      : '<p class="chico">Con este número arranca el día siguiente.' + (s.medido === null ? ' Si miden los silos, escribí más abajo el stock real y se corrige.' : '') + '</p>') +
-    (s.calculado !== null && s.calculado < 0 && s.medido === null ? '<p class="msj-error">El stock da negativo: revisá la leche que entró, las salidas y las tinas.</p>' : '');
+// Los casilleros de stock de "Producción general" van dentro de la cuenta de la leche, no abajo con los otros datos del día.
+var CAMPOS_STOCK = ['stock_inicio', 'stock_medido'];
+function esCampoStock(c) { return E.planilla.produccion && CAMPOS_STOCK.indexOf(c.id) >= 0; }
+
+/** Litros elaborados = stock con que arrancó + lo que entró − salidas − stock real que quedó. */
+function stockHtml(p) {
+  var s = p.stock, hoy = E.planilla.fecha === E.planilla.hoy;
+  var fila = function (txt, v, clase) { return '<div' + (clase ? ' class="' + clase + '"' : '') + '><span>' + txt + '</span><b>' + v + '</b></div>'; };
+  var campo = function (id) { var c = camposDe('encabezado').filter(function (x) { return x.id === id; })[0]; return c ? campoEncabezado(c) : ''; };
+  var enc = E.planilla.encabezado;
+  var conInicio = s.pideInicio || (enc && enc.valores.stock_inicio !== '' && enc.valores.stock_inicio !== undefined);
+  return '<h3>Stock de leche y litros elaborados</h3>' +
+    (conInicio ? (s.inicial === null ? '<p class="aviso-inf"><b>¿Cuánta leche quedó ' + (hoy ? 'ayer' : 'el día anterior') + '?</b> No se cargó el stock real. Hay que medirlo antes de que entre leche o arranquen las tinas.</p>' : '') + campo('stock_inicio') : '') +
+    '<div class="stock-leche">' + fila('Stock con el que arrancó el día', litrosTexto(s.inicial)) + fila('+ Leche que entró', litrosTexto(s.entro)) + fila('− Salidas de leche', litrosTexto(s.salio)) +
+    fila('− Stock real que quedó', litrosTexto(s.final)) + fila('= Litros elaborados', litrosTexto(s.elaborado), 'fuerte') +
+    fila('Kilos producidos', conDecimal(p.kilos) || '—') + fila('Rendimiento', porciento(p.rinde), 'fuerte') + '</div>' +
+    (s.final === null ? '<p class="aviso-inf"><b>Falta el stock real.</b> ' + (hoy ? 'Al terminar el día, medí la leche que quedó y escribila acá abajo. Si no llegan, se puede cargar mañana al empezar.' : 'Sin ese número no se pueden calcular los litros elaborados ni el rendimiento de este día.') + '</p>' : '') +
+    (s.elaborado < 0 ? '<p class="msj-error">Los litros elaborados dan negativo: revisá el stock real, la leche que entró y las salidas.</p>' : '') +
+    campo('stock_medido') + '<p class="chico">La cuenta se actualiza al guardar.</p>';
 }
 
 /** Fila vacía para un registro libre nuevo. */
@@ -973,7 +979,7 @@ function campoEncabezado(c) {
   var enc = E.planilla.encabezado;
   var editable = E.planilla.puedeCargar && (!enc || enc.puedeEditar);
   var valor = enc ? enc.valores[c.id] : valorInicial(c);
-  return '<div class="campo-encabezado" data-enc="1"><label>' + esc(c.etiqueta) + (c.obligatorio ? '' : ' <span class="opcional">(opcional)</span>') + '</label>' +
+  return '<div class="campo-encabezado" data-enc="1"><label>' + esc(c.etiqueta) + (c.obligatorio || esCampoStock(c) ? '' : ' <span class="opcional">(opcional)</span>') + '</label>' +
     control(c, valor, !editable, !enc && valor !== '') +
     (enc ? '<div class="chico">Escrito por ' + esc(enc.modificadoPor || enc.creadoPor) + '</div>' : '') + '</div>';
 }
@@ -1434,16 +1440,18 @@ function lecheImpresa(p) {
   return '<div class="imp-subtitulo">Ingreso de leche del día (litros)</div><div class="leche-tambos imp-leche">' +
     p.tambos.map(function (t) { return '<div><span>' + esc(t.nombre) + '</span><b>' + miles(t.litros) + '</b></div>'; }).join('') +
     '</div><div class="imp-datos"><span><b>Total leche:</b> ' + (miles(p.leche) || '0') + '</span><span><b>Kilos producidos:</b> ' + (conDecimal(p.kilos) || '0') +
-    '</span><span><b>Litros elaborados:</b> ' + (miles(p.litros) || '0') + '</span><span><b>Rendimiento:</b> ' + porciento(p.rinde) + '</span></div>' +
-    '<div class="imp-datos"><span><b>Stock inicial de leche:</b> ' + litrosTexto(p.stock.inicial) + '</span><span><b>+ Entró:</b> ' + litrosTexto(p.stock.entro) + '</span><span><b>− Salidas:</b> ' + litrosTexto(p.stock.salio) +
-    '</span><span><b>− Elaborados:</b> ' + litrosTexto(p.stock.elaborado) + '</span><span><b>= Stock calculado:</b> ' + litrosTexto(p.stock.calculado) + '</span>' + (p.stock.medido !== null ? '<span><b>Stock real medido:</b> ' + litrosTexto(p.stock.medido) + '</span>' : '') + '</div>';
+    '</span><span><b>Litros elaborados:</b> ' + litrosTexto(p.litros) + '</span><span><b>Rendimiento:</b> ' + porciento(p.rinde) + '</span></div>' +
+    '<div class="imp-datos"><span><b>Stock con el que arrancó el día:</b> ' + litrosTexto(p.stock.inicial) + '</span><span><b>+ Entró:</b> ' + litrosTexto(p.stock.entro) + '</span><span><b>− Salidas:</b> ' + litrosTexto(p.stock.salio) +
+    '</span><span><b>− Stock real que quedó:</b> ' + litrosTexto(p.stock.final) + '</span></div>';
 }
 
 /** Arma el contenido de cada día de una planilla: { 'aaaa-mm-dd': html }. */
 function cuerposPorDia(r) {
   var pl = r.planilla;
   var campos = function (nivel) { return r.campos.filter(function (c) { return c.nivel === nivel; }); };
-  var cFila = campos('fila'), cEnc = campos('encabezado'), cDet = campos('detalle'), cLis = campos('lista');
+  var cFila = campos('fila'), cDet = campos('detalle'), cLis = campos('lista');
+  // los stocks de leche ya salen en la cuenta de la leche (lecheImpresa)
+  var cEnc = campos('encabezado').filter(function (c) { return pl.id !== 'PG001' || CAMPOS_STOCK.indexOf(c.id) < 0; });
   var porItem = pl.forma === 'por_item';
   // columna del detalle: antes del total que se calcula con él (ej. "Litros totales"), o al final
   var cols = cFila.slice();
@@ -1631,7 +1639,8 @@ function htmlSemanal(s) {
   var celdas = function (arr, f) { return arr.map(function (v) { return '<td>' + (f || miles)(v) + '</td>'; }).join(''); };
   var sig = s.hasta < s.hoy;
   var vacia = function (cols, txt) { return '<tr><td colspan="' + cols + '" class="chico">' + txt + '</td></tr>'; };
-  var num = function (v) { return v === '' || v === null ? '' : esc(String(v)); };
+  // hoy no se reclama: el stock se mide al terminar el día
+  var faltan = s.dias.map(function (k, j) { return s.stock[j] && k < s.hoy && s.stock[j].final === null ? DIAS[j] + ' ' + k.slice(8) + '/' + k.slice(5, 7) : ''; }).filter(Boolean);
   return '<div class="barra-fecha no-imprimir"><button class="boton secundario chico-b" data-accion="sem-mover" data-dias="-7">← Semana anterior</button>' +
     '<label>Ir a la semana del <input type="date" id="sem-fecha" value="' + esc(s.desde) + '" max="' + esc(s.hoy) + '"></label>' +
     (sig ? '<button class="boton secundario chico-b" data-accion="sem-mover" data-dias="7">Semana siguiente →</button>' : '') +
@@ -1647,49 +1656,24 @@ function htmlSemanal(s) {
     (s.productos.map(function (x) { return '<tr><td>' + esc(x.nombre) + '</td>' + celdas(x.dias) + '<td><b>' + miles(x.total) + '</b></td><td>' + (x.peso === null ? '⚠ falta' : esc(String(x.peso).replace('.', ','))) + '</td><td>' + conDecimal(x.kilos) + '</td></tr>'; }).join('') || vacia(11, 'Sin producción cargada esta semana.')) +
     '</tbody><tfoot><tr><td>TOTAL</td>' + celdas(s.hormasPorDia) + '<td>' + miles(s.hormasTotal) + '</td><td></td><td>' + conDecimal(s.kilosTotal) + '</td></tr></tfoot></table></div>' +
 
-    '<h4>Rendimiento por día</h4><div class="tabla-envoltorio"><table class="sem-tabla"><thead><tr><th></th>' + titulos + '</tr></thead><tbody>' +
-    '<tr><td>Kilos</td>' + celdas(s.kilosPorDia, conDecimal) + '</tr><tr><td>Tinas elaboradas</td>' + celdas(s.tinasPorDia) + '</tr>' +
-    '<tr><td>Litros elaborados (' + miles(s.litrosTina) + ' por tina)</td>' + celdas(s.litrosPorDia) + '</tr><tr><td><b>Rendimiento (kg / litro)</b></td>' + celdas(s.rindePorDia, porciento) + '</tr></tbody></table></div>' +
+    '<h4>Litros elaborados y rendimiento por día</h4><div class="tabla-envoltorio"><table class="sem-tabla"><thead><tr><th></th>' + titulos + '</tr></thead><tbody>' +
+    [['Stock con el que arrancó', 'inicial'], ['+ Leche que entró', 'entro'], ['− Salidas de leche', 'salio'], ['− Stock real que quedó', 'final'], ['= Litros elaborados', 'elaborado']].map(function (f) {
+      return '<tr' + (f[1] === 'elaborado' ? ' class="sem-fuerte"' : '') + '><td>' + f[0] + '</td>' + s.stock.map(function (d) { return '<td>' + (d ? litrosTexto(d[f[1]]) : '') + '</td>'; }).join('') + '</tr>';
+    }).join('') +
+    '<tr><td>Kilos producidos</td>' + celdas(s.kilosPorDia, conDecimal) + '</tr><tr class="sem-fuerte"><td>Rendimiento (%)</td>' + s.rindePorDia.map(function (r, j) { return '<td>' + (s.stock[j] ? porciento(r) : '') + '</td>'; }).join('') + '</tr>' +
+    '<tr><td>Tinas elaboradas (dato)</td>' + celdas(s.tinasPorDia) + '</tr></tbody></table></div>' +
+    (faltan.length ? '<p class="aviso-inf no-imprimir">Falta el stock real de leche de: <b>' + esc(faltan.join(' · ')) + '</b>. Sin ese número no se pueden calcular los litros elaborados ni el rendimiento de ese día y del siguiente. Se carga en Producción general: ese mismo día al cierre, o al empezar el día siguiente.</p>' : '') +
 
-    '<h4>Stock de leche por día (litros)</h4><div class="tabla-envoltorio"><table class="sem-tabla"><thead><tr><th></th>' + titulos + '</tr></thead><tbody>' +
-    [['Stock inicial', 'inicial'], ['+ Leche que entró', 'entro'], ['− Salidas de leche', 'salio'], ['− Elaborados en tinas', 'elaborado'], ['= Stock calculado', 'calculado'], ['Stock real medido', 'medido']].map(function (f) {
-      return '<tr><td>' + f[0] + '</td>' + s.stock.map(function (d) { return '<td>' + (d ? (f[1] === 'medido' && d.medido === null ? '' : litrosTexto(d[f[1]])) : '') + '</td>'; }).join('') + '</tr>';
-    }).join('') + '</tbody></table></div>' +
-
-    '<div class="sem-columnas"><div><h4>Balance de la semana</h4><table class="sem-tabla sem-balance"><tbody>' +
-    '<tr><td>Sobrante de la semana anterior</td><td>' + (s.anteriorAutomatico ? miles(s.anterior) || '0' : '<input id="sem-anterior" inputmode="numeric" value="' + num(s.anterior) + '">') + '</td></tr>' +
-    '<tr><td>+ Leche que entró</td><td>' + (miles(s.entrada) || '0') + '</td></tr>' +
+    '<h4>Balance de la semana</h4><table class="sem-tabla sem-balance"><tbody>' +
+    '<tr><td>Stock al empezar la semana</td><td>' + litrosTexto(s.anterior) + '</td></tr>' +
+    '<tr><td>+ Leche que entró</td><td>' + litrosTexto(s.entrada) + '</td></tr>' +
     s.ventas.map(function (v) { return '<tr><td>− Salida de leche ' + esc(v.fecha.slice(8) + '/' + v.fecha.slice(5, 7)) + ' · ' + esc(v.comprador) + '</td><td>' + miles(v.litros) + '</td></tr>'; }).join('') +
-    '<tr><td>− Sobrante al cierre de la semana</td><td><input id="sem-sobrante" inputmode="numeric" placeholder="' + (s.sobranteMedido === '' ? '' : litrosTexto(s.sobranteMedido)) + '" value="' + num(s.sobrante) + '"></td></tr>' +
-    '<tr class="sem-fuerte"><td>= Litros elaborados</td><td>' + (s.elaborados === null ? '—' : s.elaborados.toLocaleString('es-AR')) + '</td></tr>' +
+    '<tr><td>− Stock real al cierre del domingo</td><td>' + litrosTexto(s.sobrante) + '</td></tr>' +
+    '<tr class="sem-fuerte"><td>= Litros elaborados</td><td>' + litrosTexto(s.elaborados) + '</td></tr>' +
     '<tr><td>Kilos producidos</td><td>' + (conDecimal(s.kilosTotal) || '0') + '</td></tr>' +
-    '<tr class="sem-fuerte"><td>Rendimiento de la semana</td><td>' + porciento(s.rinde) + '</td></tr></tbody></table></div>' +
-    '<div><h4>Rendimiento por tipo</h4><table class="sem-tabla sem-balance"><thead><tr><th>Tipo</th><th>Litros</th><th>Hormas</th><th>Kilos</th><th>Rendimiento</th></tr></thead><tbody>' +
-    s.tipos.map(function (t) {
-      return '<tr><td>' + esc(t.nombre) + '</td><td>' +
-        (t.id === 'duro' ? (t.litros === null ? '—' : t.litros.toLocaleString('es-AR')) : '<input class="sem-tipo" data-tipo="' + t.id + '" inputmode="numeric" placeholder="' + (t.falta ? 'falta' : '') + '" value="' + num(t.litros) + '">') +
-        '</td><td>' + miles(t.hormas) + '</td><td>' + conDecimal(t.kilos) + '</td><td><b>' + porciento(t.rinde) + '</b></td></tr>';
-    }).join('') + '</tbody></table>' +
-    '<p class="chico no-imprimir">Si el domingo se midió el stock real, el sobrante al cierre se completa solo. Escribí los litros que se usaron en cada tipo (por ejemplo, 8 tinas = 24.000). Duro se calcula solo: es todo lo demás.</p></div></div>' +
-    (s.tipos[0].litros < 0 ? '<p class="msj-error">Los litros por tipo suman más que el total: revisalos.</p>' : '') +
-    (s.elaborados !== null && s.elaborados <= 0 ? '<p class="msj-error">Los litros elaborados no dan un número posible: revisá los sobrantes y las ventas.</p>' : '') +
-    '</div><p class="msj-error no-imprimir" id="sem-error"></p>' +
-    '<div class="no-imprimir"><button class="boton principal" data-accion="sem-guardar">💾 Guardar</button>' +
-    (s.elaborados === null ? ' <span class="chico">Completá los sobrantes para que calcule los litros elaborados y el rendimiento.</span>' : '') + '</div>';
-}
-
-function guardarSobrante(b) {
-  var ant = document.getElementById('sem-anterior');
-  var tipos = {};
-  document.querySelectorAll('.sem-tipo').forEach(function (i) { tipos[i.getAttribute('data-tipo')] = i.value.trim(); });
-  b.disabled = true; b.textContent = 'Guardando…';
-  api('adminGuardarSobrante', { semana: E.sem.desde, litrosTipo: tipos, anterior: ant ? ant.value.trim() : '', sobrante: document.getElementById('sem-sobrante').value.trim() })
-    .then(function (d) { E.sem = d; pintarAdmin('semanal'); aviso('Guardado ✓', 'ok'); })
-    .catch(function (err) {
-      if (err.codigo === 'SESION' || err.codigo === 'DENEGADO' || err.codigo === 'PERMISO') return manejarError(err);
-      b.disabled = false; b.textContent = '💾 Guardar';
-      document.getElementById('sem-error').textContent = err.message;
-    });
+    '<tr class="sem-fuerte"><td>Rendimiento de la semana (%)</td><td>' + porciento(s.rinde) + '</td></tr></tbody></table>' +
+    (s.elaborados === null ? '<p class="chico no-imprimir">El total de la semana se completa solo cuando están el stock con el que arrancó el lunes y el que quedó el domingo.</p>' : '') +
+    (s.elaborados !== null && s.elaborados < 0 ? '<p class="msj-error">Los litros elaborados dan negativo: revisá los stocks y las salidas.</p>' : '') + '</div>';
 }
 
 /* ================= Informe semanal a los tamberos ================= */
@@ -2201,7 +2185,6 @@ var ACCIONES = {
     E.semFecha = d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2);
     E.sem = null; pintarAdmin('semanal');
   },
-  'sem-guardar': guardarSobrante,
   'inf-armar': armarInformes,
   'inf-nuevo': function () { E.inf = null; pintarAdmin('informes'); },
   'inf-quitar': function () { E.inf.archivo = ''; E.inf.filas = null; E.inf.nombreArchivo = ''; pintarAdmin('informes'); },

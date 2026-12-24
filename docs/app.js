@@ -1558,7 +1558,7 @@ function pintarImpresion(rs) {
     '<button class="boton secundario" data-accion="volver-planilla">← Volver a la planilla</button>' +
     '<span>' + esc(pl.codigo) + ' · ' + esc(rango) + ' · ' + fechas.length + ' día' + (fechas.length === 1 ? '' : 's') + ' con registros</span>' +
     '<button class="boton principal" data-accion="imprimir-ya">🖨 Imprimir / Guardar PDF</button></div>' +
-    '<table class="hoja-impresion"><thead><tr><td>' + cabeceraPapel(papel) + '</td></tr></thead>' +
+    '<table class="hoja-impresion con-margen"><thead><tr><td>' + cabeceraPapel(papel) + '</td></tr></thead>' +
     '<tfoot><tr><td><div class="imp-pie"><span>Redactó: ' + esc(pl.elaboro) + '</span><span>Revisó: ' + esc(pl.reviso) + '</span><span>Aprobó: ' + esc(pl.aprobo) + '</span></div>' +
     '<div class="imp-generado">Impreso desde la app el ' + esc(r.generado) + ' · ' + esc(rango) + '</div></td></tr></tfoot>' +
     '<tbody><tr><td>' + (dias || '<p class="imp-vacio">No hay registros cargados ' + esc(rango) + '.</p>') + '</td></tr></tbody></table>';
@@ -1651,7 +1651,7 @@ function htmlSemanal(s) {
     (sig ? '<button class="boton secundario chico-b" data-accion="sem-mover" data-dias="7">Semana siguiente →</button>' : '') +
     '<button class="boton principal chico-b" data-accion="imprimir-ya">🖨 Imprimir / Guardar PDF</button></div>' +
     (s.sinPeso.length ? '<p class="aviso-inf no-imprimir">Falta el peso por horma de: <b>' + esc(s.sinPeso.join(' · ')) + '</b>. Sus kilos no se están sumando. Agregalo en 📝 Listas → Kilos por horma, escrito como "PRODUCTO = 3,5".</p>' : '') +
-    '<div class="semanal"><h3 class="sem-titulo">Producción semanal: del ' + esc(fechaCorta(s.desde)) + ' al ' + esc(fechaCorta(s.hasta)) + '</h3>' +
+    '<table class="semanal con-margen"><thead><tr><td></td></tr></thead><tfoot><tr><td></td></tr></tfoot><tbody><tr><td><h3 class="sem-titulo">Producción semanal: del ' + esc(fechaCorta(s.desde)) + ' al ' + esc(fechaCorta(s.hasta)) + '</h3>' +
 
     '<h4>Ingreso de leche (litros)</h4><div class="tabla-envoltorio"><table class="sem-tabla"><thead><tr><th>Tambo</th>' + titulos + '<th>Total</th><th>Días</th><th>Promedio</th></tr></thead><tbody>' +
     (s.tambos.map(function (t) { return '<tr><td>' + esc(t.nombre) + '</td>' + celdas(t.dias) + '<td><b>' + miles(t.total) + '</b></td><td>' + s.diasConLeche + '</td><td>' + miles(t.promedio) + '</td></tr>'; }).join('') || vacia(11, 'Sin leche cargada en la R-001 / R-002 esta semana.')) +
@@ -1678,7 +1678,7 @@ function htmlSemanal(s) {
     '<tr><td>Kilos producidos</td><td>' + (conDecimal(s.kilosTotal) || '0') + '</td></tr>' +
     '<tr class="sem-fuerte"><td>Rendimiento de la semana (%)</td><td>' + porciento(s.rinde) + '</td></tr></tbody></table>' +
     (s.elaborados === null ? '<p class="chico no-imprimir">El total de la semana se completa solo cuando están el stock con el que arrancó el lunes y el que quedó el domingo.</p>' : '') +
-    (s.elaborados !== null && s.elaborados < 0 ? '<p class="msj-error">Los litros elaborados dan negativo: revisá los stocks y las salidas.</p>' : '') + '</div>';
+    (s.elaborados !== null && s.elaborados < 0 ? '<p class="msj-error">Los litros elaborados dan negativo: revisá los stocks y las salidas.</p>' : '') + '</td></tr></tbody></table>';
 }
 
 /* ================= Informe semanal a los tamberos ================= */

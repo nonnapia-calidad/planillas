@@ -1527,6 +1527,7 @@ function dialogoImprimir() {
     '<p><button type="button" class="boton chico-b" data-m="mes">Todo este mes</button></p>' +
     (partesGrupo(d.planilla).length > 1 ? '<label class="check"><input type="checkbox" name="todo" checked> Incluir todas las partes (' +
       esc(partesGrupo(d.planilla).map(function (p) { return p.pestana || p.nombre; }).join(', ')) + ')</label>' : '') +
+    (d.campos.some(function (c) { return c.tipo === 'foto'; }) ? '<label class="check"><input type="checkbox" name="fotos"> Incluir las fotos (al final, en hojas aparte)</label>' : '') +
     pieFormulario('Ver'),
     function (m) {
       var f = m.querySelector('form');
@@ -1543,13 +1544,69 @@ function dialogoImprimir() {
             return api('verParaImprimir', { planillaId: id, desde: f.desde.value, hasta: f.hasta.value }).then(function (r) { resultados.push(r); });
           });
         }, Promise.resolve())
-          .then(function () { cerrarModal(); pintarImpresion(resultados); })
+          .then(function () {
+            return f.fotos && f.fotos.checked ? traerFotos(fotosDe(resultados), function (texto) { boton.textContent = texto; }) : null;
+          })
+          .then(function (fotos) {
+            if (!m.isConnected) return; // la cerró mientras se armaba
+            cerrarModal(); pintarImpresion(resultados, fotos);
+          })
           .catch(function (err) {
             if (err.codigo === 'OPERADOR') return identificar(dialogoImprimir);
             boton.disabled = false; boton.textContent = 'Ver'; m.querySelector('.form-error').textContent = err.message;
           });
       };
     });
+}
+
+var MAX_FOTOS_IMPRESION = 40; // unas 10 hojas
+
+/** Fotos de los registros que se van a imprimir (sin los anulados), con el texto que va debajo de cada una. */
+function fotosDe(rs) {
+  var fotos = [];
+  rs.forEach(function (r) {
+    var campos = r.campos.filter(function (c) { return c.nivel === 'fila'; });
+    var deFoto = campos.filter(function (c) { return c.tipo === 'foto'; });
+    r.dias.forEach(function (dia) {
+      dia.filas.forEach(function (f, i) {
+        if (f.estado === 'Anulado') return;
+        deFoto.forEach(function (c) {
+          if (!f.valores[c.id]) return;
+          var de = r.planilla.forma === 'por_item' ? f.item : 'N° ' + (i + 1) + ' · ' + valorImpreso(campos[0], f.valores[campos[0].id]);
+          fotos.push({ planillaId: r.planilla.id, link: f.valores[c.id], texto: fechaCorta(dia.fecha) + ' · ' + de });
+        });
+      });
+    });
+  });
+  return fotos;
+}
+
+/** Trae las fotos del servidor, de a 3 a la vez. Si alguna no se puede abrir, en la hoja se avisa cuál. */
+function traerFotos(fotos, avance) {
+  if (fotos.length > MAX_FOTOS_IMPRESION) {
+    return Promise.reject(new Error('En esos días hay ' + fotos.length + ' fotos y se pueden imprimir hasta ' + MAX_FOTOS_IMPRESION + ' por vez. Elegí menos días, o destildá "Incluir las fotos".'));
+  }
+  var siguiente = 0, listas = 0;
+  var traer = function () {
+    var x = fotos[siguiente++];
+    if (!x) return Promise.resolve();
+    return (E.fotos[x.link] ? Promise.resolve() : api('verFoto', { planillaId: x.planillaId, link: x.link }).then(function (r) { E.fotos[x.link] = r.foto; }))
+      .catch(function (err) { if (err.codigo === 'OPERADOR' || err.codigo === 'SESION' || err.codigo === 'DENEGADO') throw err; })
+      .then(function () { listas++; avance('Fotos: ' + listas + ' de ' + fotos.length + '…'); return traer(); });
+  };
+  return Promise.all([traer(), traer(), traer()]).then(function () { return fotos; });
+}
+
+/** Hojas de fotos, de a 4. */
+function fotosImpresas(fotos) {
+  var html = '';
+  for (var i = 0; i < fotos.length; i += 4) {
+    html += '<section class="imp-fotos"><h3>Fotos</h3><div>' + fotos.slice(i, i + 4).map(function (x) {
+      return '<figure>' + (E.fotos[x.link] ? '<img src="' + E.fotos[x.link] + '" alt="">' : '<p class="imp-sin-foto">No se pudo abrir esta foto.</p>') +
+        '<figcaption>' + esc(x.texto) + '</figcaption></figure>';
+    }).join('') + '</div></section>';
+  }
+  return html;
 }
 
 /** Partes del grupo de una planilla (ej. Pre-op, Op y Post-op de un POES); vacío si no está en un grupo. */
@@ -1669,7 +1726,7 @@ function cuerposPorDia(r) {
 }
 
 /** Vista para imprimir: una planilla, o varias partes de un grupo (POES) juntas día por día. */
-function pintarImpresion(rs) {
+function pintarImpresion(rs, fotos) {
   if (!Array.isArray(rs)) rs = [rs];
   var r = rs[0], pl = r.planilla;
   var hayFecha = {};
@@ -1691,7 +1748,7 @@ function pintarImpresion(rs) {
     '<table class="hoja-impresion con-margen"><thead><tr><td>' + cabeceraPapel(papel) + '</td></tr></thead>' +
     '<tfoot><tr><td><div class="imp-pie"><span>Redactó: ' + esc(pl.elaboro) + '</span><span>Revisó: ' + esc(pl.reviso) + '</span><span>Aprobó: ' + esc(pl.aprobo) + '</span></div>' +
     '<div class="imp-generado">Impreso desde la app el ' + esc(r.generado) + ' · ' + esc(rango) + '</div></td></tr></tfoot>' +
-    '<tbody><tr><td>' + (dias || '<p class="imp-vacio">No hay registros cargados ' + esc(rango) + '.</p>') + '</td></tr></tbody></table>';
+    '<tbody><tr><td>' + (dias || '<p class="imp-vacio">No hay registros cargados ' + esc(rango) + '.</p>') + fotosImpresas(fotos || []) + '</td></tr></tbody></table>';
   window.scrollTo(0, 0);
 }
 

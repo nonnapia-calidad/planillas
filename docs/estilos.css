@@ -395,3 +395,12 @@ tr.anulada > th, tr.anulada > td:not(.col-estado) { color: var(--gris); text-dec
 .foto.subiendo::after { content: "Subiendo foto…"; font-weight: 600; }
 .foto-grande { text-align: center; }
 .foto-grande img { max-width: 100%; max-height: 70vh; }
+
+/* Fotos al imprimir: hojas aparte, de a 4 */
+.imp-fotos { break-before: page; break-inside: avoid; margin-top: 16px; }
+.imp-fotos h3 { margin: 6px 0; font-size: 1rem; }
+.imp-fotos > div { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+.imp-fotos figure { margin: 0; text-align: center; }
+.imp-fotos img { max-width: 100%; max-height: 115mm; border: 1px solid var(--borde); }
+.imp-fotos figcaption { font-size: 0.8rem; font-weight: 600; margin-top: 4px; }
+.imp-sin-foto { border: 1px dashed var(--gris); padding: 30px 8px; }

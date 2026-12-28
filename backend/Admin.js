@@ -45,7 +45,7 @@ function accAdminGuardarUsuario_(p, ses) {
     sh.getRange(fila._fila, mc.mapa['Email'] + 1).setValue(email);
     if (!sinSectores) sh.getRange(fila._fila, mc.mapa['Sectores'] + 1).setValue(sectores);
     sh.getRange(fila._fila, mc.mapa['Modificado el'] + 1).setValue(ahora);
-    if (nombreViejo !== nombre) asegurarResponsable_(nombre);
+    if (nombreViejo !== nombre) renombrarResponsable_(nombreViejo, nombre);
   } else {
     if (rol === 'Operario' || p.pin) validarFormatoPin_(p.pin);
     var nuevo = new Array(mc.ancho).fill('');
@@ -119,6 +119,18 @@ function asegurarResponsable_(nombre) {
   fila[mc.mapa['Activo']] = 'SÍ';
   fila[mc.mapa['Orden']] = 999;
   sh.appendRow(fila);
+}
+
+/** Si se le cambia el nombre a una persona, su nombre viejo no queda como otro responsable más. */
+function renombrarResponsable_(viejo, nombre) {
+  var sh = hoja_(HOJAS.LISTAS), mc = mapaColumnas_(sh);
+  var sigueEnUso = leerTabla_(HOJAS.USUARIOS).some(function (u) { return texto_(u['Nombre']).toLowerCase() === viejo.toLowerCase(); });
+  var filas = leerTabla_(HOJAS.LISTAS).filter(function (l) { return texto_(l['Lista']) === 'Responsables'; });
+  var conNombre = function (n) { return filas.filter(function (l) { return texto_(l['Nombre']).toLowerCase() === n.toLowerCase(); }); };
+  var viejas = sigueEnUso ? [] : conNombre(viejo);
+  if (viejas.length && !conNombre(nombre).length) sh.getRange(viejas.shift()._fila, mc.mapa['Nombre'] + 1).setValue(nombre);
+  viejas.forEach(function (l) { sh.getRange(l._fila, mc.mapa['Activo'] + 1).setValue('NO'); });
+  asegurarResponsable_(nombre);
 }
 
 function accAdminGuardarDispositivo_(p) {

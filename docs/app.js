@@ -469,8 +469,26 @@ function pintarPlanilla() {
   var sec = $app.querySelector('.planilla');
   sec.addEventListener('input', alCambiarControl);
   sec.addEventListener('change', alCambiarControl);
+  sec.addEventListener('focusin', function (ev) {
+    if (ev.target.classList.contains('buscar')) filtrarVarios(ev.target.closest('.varios'));
+  });
+  sec.addEventListener('focusout', function (ev) {
+    var caja = ev.target.closest('.varios'), lista = caja && caja.querySelector('.opciones-varios');
+    if (lista && !caja.contains(ev.relatedTarget)) lista.hidden = true;
+  });
+  sec.addEventListener('mousedown', function (ev) { // que tocar la lista (o moverla) no la cierre
+    if (ev.target.closest('.opciones-varios')) ev.preventDefault();
+  });
+  sec.addEventListener('keydown', function (ev) { // Enter elige si quedó un solo nombre
+    if (ev.key !== 'Enter' || !ev.target.classList.contains('buscar')) return;
+    var caja = ev.target.closest('.varios'), quedan = caja.querySelectorAll('[data-elegir]:not([hidden])');
+    ev.preventDefault();
+    if (quedan.length === 1) elegirEnVarios(caja, quedan[0].getAttribute('data-elegir'));
+  });
   sec.addEventListener('click', function (ev) {
-    var sacar = ev.target.closest('.varios button');
+    var elegido = ev.target.closest('[data-elegir]');
+    if (elegido) { elegirEnVarios(elegido.closest('.varios'), elegido.getAttribute('data-elegir')); return; }
+    var sacar = ev.target.closest('.varios [data-quitar]');
     if (sacar && !sacar.disabled) {
       var caja = sacar.closest('.varios');
       ponerVarios(caja, partesVarios(leerValor(caja)).filter(function (x) { return x !== sacar.getAttribute('data-quitar'); }));
@@ -562,7 +580,7 @@ function aplicarCondiciones(tr) {
     td.classList.toggle('no-aplica', !aplica);
     if (tr.classList.contains('bloqueada')) return;
     var grupo = el.classList.contains('segmentado') || el.classList.contains('varios');
-    var controles = grupo ? el.querySelectorAll('button, select') : [el];
+    var controles = grupo ? el.querySelectorAll('button, input') : [el];
     Array.prototype.forEach.call(controles, function (x) { x.disabled = !aplica; });
     if (!aplica && leerValor(el) !== '') {
       if (el.classList.contains('segmentado')) { el.setAttribute('data-valor', ''); pintarSegmentado(el); }
@@ -911,8 +929,10 @@ function encabezadoInicial() {
 }
 
 function valorInicial(c) {
-  if (c.valorInicial === 'operador' && c.opciones.indexOf(E.planilla.operador) >= 0) return E.planilla.operador;
-  return '';
+  if (c.valorInicial !== 'operador') return '';
+  // en Empleados la misma persona puede estar escrita distinto ("PEREZ JUAN" y "Juan Pérez")
+  var clave = function (n) { return paraBuscar(n).split(/\s+/).sort().join(' '); };
+  return c.opciones.filter(function (o) { return clave(o) === clave(E.planilla.operador || ''); })[0] || '';
 }
 
 function control(c, valor, deshabilitado, esInicial) {
@@ -957,9 +977,31 @@ function variosDentro(c, elegidos, deshabilitado) {
   return elegidos.map(function (x) {
     return '<span class="etiqueta-persona">' + esc(x) + (deshabilitado ? '' :
       ' <button type="button" data-quitar="' + esc(x) + '" aria-label="Quitar a ' + esc(x) + '">✕</button>') + '</span>';
-  }).join('') + (deshabilitado ? '' : '<select aria-label="' + esc(c.etiqueta) + '"><option value="">' + (elegidos.length ? '+ Agregar otro…' : '—') + '</option>' +
+  }).join('') + (deshabilitado ? '' : '<input class="buscar" autocomplete="off" autocapitalize="words" aria-label="' + esc(c.etiqueta) + '" placeholder="' +
+    (elegidos.length ? '+ Agregar otro…' : 'Escribí o elegí un nombre') + '"><div class="opciones-varios" hidden>' +
     c.opciones.filter(function (o) { return elegidos.indexOf(String(o)) < 0; })
-      .map(function (o) { return '<option>' + esc(o) + '</option>'; }).join('') + '</select>');
+      .map(function (o) { return '<button type="button" data-elegir="' + esc(o) + '">' + esc(o) + '</button>'; }).join('') +
+    '<p class="chico" hidden>No hay ningún nombre así.</p></div>');
+}
+
+/** Sin acentos ni mayúsculas, para buscar. */
+function paraBuscar(s) { return String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim(); }
+
+/** Deja a la vista los nombres que tienen todo lo escrito, en cualquier orden ("per ju" → Juan Pérez). */
+function filtrarVarios(el) {
+  var partes = paraBuscar(el.querySelector('.buscar').value).split(/\s+/), hay = false;
+  el.querySelectorAll('[data-elegir]').forEach(function (b) {
+    var palabras = paraBuscar(b.getAttribute('data-elegir')).split(/\s+/);
+    b.hidden = !partes.every(function (p) { return palabras.some(function (x) { return x.indexOf(p) === 0; }); });
+    if (!b.hidden) hay = true;
+  });
+  el.querySelector('.opciones-varios p').hidden = hay;
+  el.querySelector('.opciones-varios').hidden = false;
+}
+
+function elegirEnVarios(el, nombre) {
+  ponerVarios(el, partesVarios(leerValor(el)).concat(nombre));
+  alCambiarControl({ target: el });
 }
 
 function ponerVarios(el, elegidos) {
@@ -1039,9 +1081,9 @@ function validarControl(el) {
 function alCambiarControl(ev) {
   var el = ev.target.closest ? ev.target.closest('.ctl') : null;
   if (!el || el.id === 'fecha') return;
-  if (ev.target.tagName === 'SELECT' && el.classList.contains('varios')) {
-    if (ev.type !== 'change' || !ev.target.value) return; // "input" y "change" llegan juntos: se toma uno solo
-    ponerVarios(el, partesVarios(leerValor(el)).concat(ev.target.value));
+  if (ev.target.classList.contains('buscar')) { // lo escrito solo filtra: el dato es el nombre que se elige
+    if (ev.type === 'input') filtrarVarios(el);
+    return;
   }
   el.removeAttribute('data-inicial');
   validarControl(el);
@@ -1183,7 +1225,10 @@ function guardar() {
     });
     if (faltanEnc.length) errores.push('Datos del día: falta ' + faltanEnc.join(', '));
   }
-  if (!filas.length && !encabezado && !lista) { aviso('No hay cambios para guardar.'); return; }
+  $app.querySelectorAll('.varios .buscar').forEach(function (b) {
+    if (b.value.trim()) errores.push('Escribiste "' + b.value.trim() + '" en "' + b.getAttribute('aria-label') + '" pero no lo elegiste: tocá el nombre en la lista, o borrá lo escrito');
+  });
+  if (!filas.length && !encabezado && !lista && !errores.length) { aviso('No hay cambios para guardar.'); return; }
   if (errores.length) { mensajeModal('Falta completar', '• ' + errores.join('\n• '), 'texto-error'); return; }
 
   var boton = $app.querySelector('[data-accion="guardar"]');

@@ -339,7 +339,12 @@ tr.anulada > th, tr.anulada > td:not(.col-estado) { color: var(--gris); text-dec
 
 /* Listas donde se puede elegir a más de uno (etiquetas con ✕) */
 .varios { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; min-width: 210px; padding: 0; border: 0; }
-.varios select { flex: 1 1 180px; min-height: 44px; }
+.varios .buscar { flex: 1 1 180px; min-width: 0; min-height: 52px; padding: 6px 10px; border: 2px solid var(--borde); border-radius: 8px; background: #fff; }
+.opciones-varios { flex: 1 1 100%; max-height: 260px; overflow-y: auto; border: 2px solid var(--celeste); border-radius: 8px; background: #fff; }
+.opciones-varios button { display: block; width: 100%; min-height: 48px; padding: 6px 12px; border: 0; border-bottom: 1px solid #ddd; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.opciones-varios button:active { background: var(--celeste-claro); }
+.opciones-varios p { margin: 0; padding: 12px; }
+.varios [hidden] { display: none; }
 .etiqueta-persona { display: inline-flex; align-items: center; background: var(--celeste); border-radius: 8px; padding: 2px 4px 2px 10px; min-height: 40px; font-weight: 600; }
 .etiqueta-persona button { min-width: 40px; min-height: 40px; border: 0; background: none; font-size: 1.1rem; cursor: pointer; }
 .varios[data-fijo] .etiqueta-persona { padding-right: 10px; }

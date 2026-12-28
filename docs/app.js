@@ -178,6 +178,7 @@ function pintarEncabezado() {
     '<button class="enc-logo" data-accion="inicio" aria-label="Ir al inicio"><img src="img/logo.png" alt=""><span>' + esc(CONFIG.APP_NOMBRE) + '</span></button>' +
     '<div class="enc-info"><div>' + esc(quien) + '</div>' +
     (E.operador ? '<div class="enc-operador">👤 ' + esc(E.operador.nombre) + '</div>' : '') + '</div>' +
+    '<button class="enc-ayuda" data-accion="ayuda">❓ <span>Ayuda</span></button>' +
     '<button class="enc-menu" data-accion="menu" aria-label="Menú">☰</button>';
 }
 
@@ -212,6 +213,66 @@ function abrirMenu() {
         }
       });
     });
+}
+
+/* ================= Ayuda (los textos están en ayuda.js) ================= */
+
+/** Si hay una planilla abierta, primero explica esa; abajo, las preguntas comunes con un buscador. */
+function abrirAyuda() {
+  var d = $app.querySelector('.planilla') ? E.planilla : null;
+  var id = d && d.planilla.id;
+  var preguntas = AYUDA_PREGUNTAS.filter(function (x) { return !x.solo || x.solo.indexOf(id) >= 0; });
+  modal('<h2>❓ Ayuda</h2>' + (d ? ayudaDePlanilla(d) : '<p>Para ver cómo se completa una planilla, abrila y tocá Ayuda ahí.</p>') +
+    '<h3>Preguntas comunes</h3>' +
+    '<input type="search" class="ctl" data-m="buscar" placeholder="🔎 Buscar: guardar, PIN, imprimir…" aria-label="Buscar en las preguntas">' +
+    preguntas.map(function (x) {
+      return '<details class="ayuda-item"><summary>' + esc(x.p) + '</summary>' + parrafos(x.r) + '</details>';
+    }).join('') +
+    '<p class="ayuda-nada" hidden>No encontré esa pregunta. Probá con otra palabra o consultá a un administrador.</p>' +
+    '<div class="fila-botones ayuda-pie"><button class="boton principal" data-m="cancelar">Cerrar</button></div>',
+    function (m) {
+      m.querySelector('[data-m="buscar"]').addEventListener('input', function (ev) {
+        var palabras = paraBuscar(ev.target.value).split(/\s+/).filter(String), quedan = 0;
+        m.querySelectorAll('.ayuda-item').forEach(function (x) {
+          var texto = paraBuscar(x.textContent);
+          x.hidden = !palabras.every(function (p) { return texto.indexOf(p) >= 0; });
+          if (!x.hidden) quedan++;
+        });
+        m.querySelector('.ayuda-nada').hidden = quedan > 0;
+      });
+    });
+}
+
+function parrafos(lista) { return lista.map(function (t) { return '<p>' + esc(t) + '</p>'; }).join(''); }
+
+function ayudaDePlanilla(d) {
+  var pasos = (AYUDA_PLANILLAS[d.planilla.id] || AYUDA_FORMAS[d.planilla.forma] || []).concat('Al terminar tocá 💾 Guardar y esperá que diga "Guardado ✓".');
+  var casilleros = d.campos.filter(function (c) { return !(d.planilla.forma === 'control' && c.tipo === 'si_no'); });
+  return '<h3>Cómo completar ' + esc(d.planilla.nombre) + '</h3>' +
+    '<ol class="ayuda-pasos">' + pasos.map(function (t) { return '<li>' + esc(t) + '</li>'; }).join('') + '</ol>' +
+    '<details class="ayuda-campos"><summary>Qué va en cada casillero</summary><ul>' + casilleros.map(function (c) {
+      return '<li><b>' + esc(c.etiqueta) + '</b>: ' + esc(ayudaDeCampo(c, d.campos)) + '</li>';
+    }).join('') + '</ul></details>';
+}
+
+/** Explicación de un casillero, armada con su configuración: si un administrador la cambia, la ayuda cambia sola. */
+function ayudaDeCampo(c, campos) {
+  if (c.vieneDe) return 'lo completa la app.';
+  if (c.firmaPosterior) return 'es una firma. Se puede poner después.';
+  if (c.horaBoton) return 'tocá el botón ⏱ en el momento en que pasa.';
+  var que = {
+    numero: 'un número', hora: 'la hora', fecha: 'la fecha', foto: 'una foto', si_no: 'tocá Sí o No',
+    cumple: 'tocá Cumple o No cumple', neg_pos: 'tocá Negativo o Positivo',
+    lista: c.varios ? 'elegí a una o más personas' : c.fijas ? 'elegí ' + c.opciones.join(' / ') : 'elegí de la lista'
+  }[c.tipo] || 'escribilo';
+  var notas = [];
+  var otros = c.grupo ? campos.filter(function (o) { return o.grupo === c.grupo && o.id !== c.id; }).map(function (o) { return o.etiqueta; }) : [];
+  if (otros.length) notas.push('Alcanza con este o ' + otros.join(' o ') + '.');
+  else if (!c.obligatorio) notas.push('Es opcional.');
+  if (c.valorInicial === 'operador') notas.push('Ya viene tu nombre; si no corresponde, cambialo.');
+  if (c.mostrarSi) notas.push('Solo se completa en algunos casos: si está gris, no va.');
+  if (c.completaDespues) notas.push('Se puede completar después.');
+  return que + '.' + (notas.length ? ' ' + notas.join(' ') : '');
 }
 
 function cerrarSesion() {
@@ -2338,6 +2399,7 @@ var ACCIONES = {
   inicio: function () { salirDePlanilla(pintarInicio); },
   volver: function () { salirDePlanilla(pintarInicio); },
   menu: abrirMenu,
+  ayuda: abrirAyuda,
   abrir: function (b) { abrirPlanilla(b.getAttribute('data-id'), E.info.hoy); },
   'lugar-salado': tocarLugar,
   'pestana-grupo': function (b) {

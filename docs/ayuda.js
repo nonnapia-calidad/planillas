@@ -1,0 +1,102 @@
+/*
+ * Textos del botón "❓ Ayuda". Salen del instructivo "Cómo cargar las planillas en la tablet":
+ * si cambia uno, hay que cambiar el otro. Este archivo es público: no poner datos de la empresa.
+ */
+
+/** Cómo se completa cada planilla (por su ID). Las que no están acá usan el texto general según su forma. */
+var AYUDA_PLANILLAS = {
+  R001: ['Cada camión es una fila.',
+    'En "Tambos que trae" elegí el tambo y escribí sus litros. Por cada tambo más, tocá "+ tambo". El total se suma solo.',
+    'Cargala antes que la R-002: de acá salen los litros y el silo de cada tambo.'],
+  R002: ['Los tambos ya aparecen todos. Buscá la fila del tambo.',
+    'Los litros y el silo vienen solos de la R-001. Por eso conviene cargar primero la R-001.',
+    'Escribí el pH o la acidez (alcanza con uno de los dos), el antibiótico y la temperatura.',
+    'No hace falta tener todos los tambos: podés guardar de a uno.'],
+  R006: ['Elegí el Control: según cuál sea, se habilita la columna de válvula diversora o la de fosfatasa. La otra queda gris.',
+    'Los controles de antes de empezar están abajo, en los datos del día.'],
+  R007: ['Marca y Lote se habilitan solo si pusiste Sí en fermento liofilizado.',
+    'La acidez final y su hora se completan más tarde: volvé a abrir la planilla, completalas en la misma fila y guardá. Tiene que ser el mismo día.'],
+  R008: ['Usá una fila para cada tina. El N° de tina, el tipo de queso y el silo son obligatorios.',
+    'Completá acidez, pH y dosis a medida que los tenés, y guardá. Cualquiera del sector puede seguir una tina que empezó otro.',
+    'Las horas no se escriben: tocá el botón ⏱ en el momento en que pasa y confirmá. Quedan guardadas solas.',
+    'Abajo, en Insumos del día, cargá cada insumo con su lote. Para otro más, tocá "+ Agregar insumo".'],
+  R010: ['Cuando entra un queso: tocá el lugar libre donde lo pusiste, elegí el queso, la fecha de salida y el responsable, y tocá Guardar.',
+    'Cuando sale: tocá el lugar de ese queso y después "✔ Salió de salmuera". Funciona aunque haya entrado otro día.',
+    'Colores: gris es libre, celeste está en salmuera, naranja sale hoy y rojo está atrasado (avisá a tu responsable).',
+    'Si cargaste un queso por error, anulalo el mismo día, abajo, en "Entraron hoy".'],
+  R012: ['Agregá una fila por cada lote.', 'La firma del Jefe de planta se puede poner después, con su nombre y su PIN.'],
+  R014: ['Agregá una fila por cada muestra.',
+    'La Lactofermentación se marca con los botones 1-B, 2-R o 3-M. Si el resultado todavía no está, dejala vacía y guardá: se completa ese mismo día o hasta 3 días después.',
+    'La foto es opcional: tocá "📷 Agregar foto". Después tocá Guardar, si no la foto no queda.'],
+  PG001: ['La leche que entró aparece sola, con lo que carga Recibo.',
+    'Hormas: escribí cuántas se hicieron de cada producto. Los que no se hicieron, dejalos vacíos.',
+    'Salidas de leche: si se vendió, rechazó o tiró leche, cargá el comprador o motivo, la fecha y los litros.',
+    'Stock real de leche al cierre: al terminar el día, medí la leche que quedó y escribí los litros. Si no quedó nada, escribí 0.',
+    'Cualquiera del sector puede completarla o corregirla durante el día.'],
+  M001: ['Agregá una fila por cada trabajo.', 'El Supervisor firma después, con su nombre y su PIN.'],
+  CA001: ['Cargá los datos de la capacitación y un participante por renglón.', 'Después imprimí la ficha: las firmas van en papel.'],
+  POES003_3: ['Ya aparece una fila por cada tina y tanque. Completá las que se lavaron.',
+    'En Realizó podés elegir a más de una persona.', 'Verificó se firma después, con el nombre y el PIN de quien verifica.']
+};
+
+/** Texto general, según la forma de la planilla. */
+var AYUDA_FORMAS = {
+  control: ['En Responsable de la operación ya está tu nombre. Si lo hicieron entre varios, buscá y agregá a cada uno.',
+    'Marcá Sí o No en cada punto. No puede quedar ninguno vacío.',
+    'Si pusiste No, escribí en Observaciones qué pasó y qué se hizo.',
+    'Verificó se firma después, con el nombre y el PIN de quien verifica.'],
+  filas: ['Cargá una fila por cada cosa que pasa. Para otra más, tocá "+ Agregar registro".',
+    'Si no entran todas las columnas, deslizá la tabla con el dedo hacia el costado.'],
+  por_item: ['Las filas ya aparecen armadas. Completá las que correspondan.',
+    'Si no entran todas las columnas, deslizá la tabla con el dedo hacia el costado.']
+};
+
+/** Preguntas comunes. "solo": planillas donde aparece primero (en las demás no se muestra). */
+var AYUDA_PREGUNTAS = [
+  { p: '¿Por qué hay algo en rojo si lo escribí bien?', solo: ['R008'],
+    r: ['El valor está fuera de lo esperado para esa planilla. Revisá que esté bien escrito.', 'Si es el valor real, guardalo igual: la app lo acepta y avisa a los administradores.'] },
+  { p: 'Toqué mal un botón de hora, o me olvidé de tocarlo', solo: ['R008'],
+    r: ['Avisale a un administrador: es el único que puede corregir una hora.'] },
+  { p: '¿Qué hago si el antibiótico da POSITIVO?', solo: ['R001', 'R002'],
+    r: ['Guardalo así. La app muestra una alerta y les avisa por email a los administradores.', 'Avisá también en persona a tu responsable.'] },
+  { p: '¿Cómo completo la lactofermentación al otro día?', solo: ['R014'],
+    r: ['Abrí la planilla. Arriba aparece un aviso con lo que quedó sin completar: tocá Completar.', 'Elegí el resultado en cada fila vacía y tocá Guardar.', 'Se puede hasta 3 días después. Lo demás de ese día ya no se puede cambiar.'] },
+  { p: '¿Por qué aparece una raya (—) en litros elaborados o rendimiento?', solo: ['PG001'],
+    r: ['Falta el stock real de leche. Si ayer nadie lo cargó, la app lo pregunta a la mañana.', 'Medí la leche antes de que entre leche nueva o arranquen las tinas, y escribila en el casillero marcado.'] },
+  { p: '¿Cómo sé si quedó guardado?',
+    r: ['Tocá 💾 Guardar y esperá que diga "Guardado ✓". Si no lo dice, no se guardó.'] },
+  { p: 'Dice "Falta completar"',
+    r: ['No se guardó nada todavía. Leé qué falta, tocá Entendido, completalo y volvé a tocar Guardar.', 'Los casilleros que dicen (opcional) pueden quedar vacíos. Los demás son obligatorios.'] },
+  { p: '¿Cómo corrijo algo que cargué mal?',
+    r: ['Abrí la planilla, cambiá el dato y tocá Guardar. Podés corregir lo que cargaste vos y solo el mismo día.', 'Si el día ya está cerrado 🔒 o lo cargó otra persona, avisale a un administrador.'] },
+  { p: '¿Cómo borro un registro?',
+    r: ['En la última columna de la fila, tocá Anular y confirmá. No se borra: queda tachado y dice ANULADO.', 'Solo podés anular lo que cargaste vos, el mismo día.'] },
+  { p: '¿Cómo se firma (Verificó, Jefe de planta, Supervisor)?',
+    r: ['Firma quien verifica, con su propio nombre y PIN. Si la tablet está con otra persona: menú ☰ → Cambiar de persona.', 'Abrí la planilla (si es de otro día, elegilo en Fecha), tocá ✍ Firmar y después Guardar. Sin guardar, la firma no queda.', 'Se puede firmar aunque el día ya esté cerrado.'] },
+  { p: '¿Cómo pongo a más de una persona?',
+    r: ['En los POES, tocá el buscador de Responsable de la operación o Realizó, escribí parte del nombre y elegilo. Repetí con cada uno.', 'Para sacar a alguien, tocá la ✕ de su nombre.'] },
+  { p: '¿Cómo escribo los números?',
+    r: ['Los decimales van con coma: 6,7. Los litros se pueden escribir 1500 o 1.500.'] },
+  { p: 'Hay un casillero gris que no me deja escribir',
+    r: ['No se toca. Lo completa la app, o no corresponde en ese caso.', 'Si está todo gris, el día está cerrado o ese registro lo cargó otra persona.'] },
+  { p: '¿Cómo veo lo que se cargó otro día?',
+    r: ['Abrí la planilla, tocá la Fecha y elegí el día. Para volver a hoy, elegí la fecha de hoy o tocá ← Volver.'] },
+  { p: '¿Cómo imprimo o guardo en PDF?',
+    r: ['Guardá los cambios. Tocá 🖨 Ver / imprimir, elegí Desde y Hasta y tocá Ver.', 'Después tocá "🖨 Imprimir / Guardar PDF" y elegí la impresora, o Guardar como PDF.'] },
+  { p: '¿Qué quieren decir los colores del inicio?',
+    r: ['Naranja: hoy hay que completarla y todavía falta.', 'Celeste: ya se cargó algo, o no hay nada y puede estar bien (por ejemplo, si no llegó ningún insumo).', 'Verde: completa por hoy.'] },
+  { p: 'Me olvidé el PIN, o se bloqueó',
+    r: ['Si se bloqueó por poner mal el PIN, esperá 15 minutos.', 'Si te lo olvidaste, pedile uno nuevo a un administrador. Nadie puede ver el que tenías.'] },
+  { p: 'No aparece mi nombre para entrar',
+    r: ['Avisale a un administrador: falta agregarte a ese sector.'] },
+  { p: 'Cargué con el nombre de otra persona',
+    r: ['Si ya guardaste, primero anulá ese registro. Después: menú ☰ → Cambiar de persona, y cargalo de nuevo con tu nombre.', 'Si no aparece Anular, avisale a un administrador.'] },
+  { p: 'Dice "No hay conexión con el servidor"',
+    r: ['No cierres la planilla: lo que escribiste sigue ahí. Revisá el wifi y, cuando vuelva, tocá Guardar de nuevo.'] },
+  { p: 'Dice "Otra persona lo modificó recién"',
+    r: ['Dos personas cambiaron lo mismo. Anotá tu dato, tocá menú ☰ → Actualizar, abrí la planilla y fijate si todavía hace falta cargarlo.'] },
+  { p: 'Aparece "Iniciar sesión con Google"',
+    r: ['Avisale a un administrador. En las tablets pasa cada 30 días y es normal. No entres con tu cuenta.'] },
+  { p: 'No veo un botón o una planilla nueva',
+    r: ['Menú ☰ → Actualizar. Guardá antes, porque se pierde lo que no guardaste. Si sigue igual, cerrá y abrí la app.'] }
+];

@@ -404,3 +404,13 @@ tr.anulada > th, tr.anulada > td:not(.col-estado) { color: var(--gris); text-dec
 .imp-fotos img { max-width: 100%; max-height: 115mm; border: 1px solid var(--borde); }
 .imp-fotos figcaption { font-size: 0.8rem; font-weight: 600; margin-top: 4px; }
 .imp-sin-foto { border: 1px dashed var(--gris); padding: 30px 8px; }
+
+/* Ayuda */
+.enc-ayuda { height: 56px; padding: 0 14px; font-weight: 700; white-space: nowrap; border-radius: var(--radio); border: 2px solid var(--borde); background: #fff; cursor: pointer; }
+@media (max-width: 600px) { .enc-ayuda span { display: none; } }
+.ayuda-pasos li { margin-bottom: 8px; }
+.ayuda-item, .ayuda-campos { border-bottom: 1px solid var(--borde); }
+.ayuda-item summary, .ayuda-campos summary { padding: 14px 4px; font-weight: 700; cursor: pointer; }
+.ayuda-item p { margin: 0 4px 12px 20px; }
+.ayuda-campos li { margin-bottom: 6px; }
+.ayuda-pie { position: sticky; bottom: -20px; background: #fff; padding: 12px 0; }

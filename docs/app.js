@@ -16,6 +16,7 @@ var E = {
   operador: null,      // persona identificada con PIN { token, id, nombre, minutos, vence }
   planilla: null,      // planilla abierta
   admin: null,         // datos de administración
+  fotos: {},           // fotos ya vistas o sacadas (link → imagen); se olvidan al volver al inicio
   sucio: false         // hay cambios sin guardar
 };
 
@@ -233,7 +234,7 @@ function cargarInicio() {
 
 function pintarInicio() {
   if (!E.info || E.infoVieja) return cargarInicio(); // cambió la configuración: se vuelve a pedir
-  E.planilla = null; E.sucio = false;
+  E.planilla = null; E.sucio = false; E.fotos = {};
   pintarEncabezado();
   var grupos = {}, orden = [];
   var yaGrupo = {};
@@ -955,11 +956,96 @@ function control(c, valor, deshabilitado, esInicial) {
       return '<input type="date"' + base + ' value="' + esc(valor) + '">';
     case 'hora':
       return '<input type="time"' + base + ' value="' + esc(valor) + '">';
+    case 'foto':
+      return '<div class="foto">' + fotoDentro(c.id, valor, deshabilitado) + '</div>';
     case 'texto_largo':
       return '<textarea' + base + ' rows="3">' + esc(valor) + '</textarea>';
     default:
       return '<input' + base + ' value="' + esc(valor) + '">';
   }
+}
+
+/* ---------- Fotos: se suben apenas se sacan; en el registro queda el link ---------- */
+
+var FOTO_LADO = 1600; // alcanza para leer un ticket y pesa unos 300 KB
+
+function fotoDentro(id, link, deshabilitado) {
+  var vista = E.fotos[link]; // las que ya se vieron o se sacaron en esta tablet se muestran en chiquito
+  return '<input type="hidden" class="ctl" data-campo="' + esc(id) + '" value="' + esc(link) + '">' +
+    (link ? (vista ? '<button type="button" class="foto-mini" data-accion="ver-foto" aria-label="Ver la foto"><img src="' + vista + '" alt=""></button>'
+      : '<button type="button" class="boton chico-b" data-accion="ver-foto">🖼 Ver foto</button>') : '') +
+    (deshabilitado ? (link ? '' : '<span class="chico">Sin foto</span>')
+      : '<label class="boton chico-b">' + (link ? 'Cambiar' : '📷 Agregar foto') + '<input type="file" accept="image/*" data-foto hidden></label>' +
+        (link ? '<button type="button" class="boton chico-b quitar" data-accion="quitar-foto" aria-label="Quitar la foto">✕</button>' : ''));
+}
+
+function ponerFoto(caja, link) {
+  var id = caja.querySelector('.ctl').getAttribute('data-campo');
+  caja.innerHTML = fotoDentro(id, link, false);
+  alCambiarControl({ target: caja.querySelector('.ctl') });
+}
+
+/** Achica la foto y la pasa a JPG. */
+function achicarFoto(archivo) {
+  return new Promise(function (ok, mal) {
+    var img = new Image(), url = URL.createObjectURL(archivo);
+    img.onload = function () {
+      var k = Math.min(1, FOTO_LADO / Math.max(img.naturalWidth, img.naturalHeight));
+      var lienzo = document.createElement('canvas');
+      lienzo.width = Math.round(img.naturalWidth * k); lienzo.height = Math.round(img.naturalHeight * k);
+      lienzo.getContext('2d').drawImage(img, 0, 0, lienzo.width, lienzo.height);
+      URL.revokeObjectURL(url);
+      ok(lienzo.toDataURL('image/jpeg', 0.8));
+    };
+    img.onerror = function () { URL.revokeObjectURL(url); mal(new Error('Ese archivo no es una foto.')); };
+    img.src = url;
+  });
+}
+
+function subirFoto(caja, archivo) {
+  var anterior = leerValor(caja.querySelector('.ctl')), tr = caja.closest('tr[data-item]');
+  var primero = camposDe('fila')[0], planillaId = E.planilla.planilla.id;
+  var de = E.planilla.planilla.forma === 'por_item' ? tr.getAttribute('data-item') : leerValor(tr.querySelector('[data-campo="' + primero.id + '"]'));
+  caja.classList.add('subiendo');
+  E.sucio = true;
+  achicarFoto(archivo).then(function (foto) {
+    var mandar = function () {
+      return api('subirFoto', { planillaId: planillaId, foto: foto, detalle: de }).then(function (r) {
+        if (!caja.isConnected) return; // ya salió de esta planilla
+        E.fotos[r.link] = foto;
+        caja.classList.remove('subiendo');
+        ponerFoto(caja, r.link);
+      }).catch(function (err) {
+        if (err.codigo === 'OPERADOR' && caja.isConnected) { caja.classList.remove('subiendo'); return identificar(function () { caja.classList.add('subiendo'); mandar(); }); }
+        throw err;
+      });
+    };
+    return mandar();
+  }).catch(function (err) {
+    caja.classList.remove('subiendo');
+    if (err.codigo === 'SESION' || err.codigo === 'DENEGADO') return manejarError(err);
+    if (caja.isConnected) caja.querySelector('[data-foto]').value = '';
+    mensajeModal('No se pudo subir la foto', err.message + (anterior ? '\n\nQueda la foto que estaba.' : ''), 'texto-error');
+  });
+}
+
+function verFoto(b) {
+  var link = leerValor(b.closest('.foto').querySelector('.ctl')), planillaId = E.planilla.planilla.id;
+  var mostrar = function (cuerpo) {
+    modal('<div class="foto-grande">' + cuerpo + '</div><div class="fila-botones"><button class="boton principal" data-m="cancelar">Cerrar</button></div>');
+  };
+  if (E.fotos[link]) return mostrar('<img src="' + E.fotos[link] + '" alt="Foto del registro">');
+  mostrar('<div class="cargando"><div class="ruedita"></div>Abriendo la foto…</div>');
+  var espera = $modal.firstChild;
+  api('verFoto', { planillaId: planillaId, link: link }).then(function (r) {
+    E.fotos[link] = r.foto;
+    if ($modal.firstChild === espera) verFoto(b); // si no la cerró mientras cargaba
+  }).catch(function (err) {
+    cerrarModal();
+    if (err.codigo === 'OPERADOR') return identificar(function () { verFoto(b); });
+    if (err.codigo === 'SESION' || err.codigo === 'DENEGADO') return manejarError(err);
+    mensajeModal('No se pudo ver la foto', err.message, 'texto-error');
+  });
 }
 
 /* Lista donde se puede elegir a más de uno: cada elegido es una etiqueta con ✕; se guardan separados por coma. */
@@ -1080,6 +1166,10 @@ function validarControl(el) {
 
 function alCambiarControl(ev) {
   var el = ev.target.closest ? ev.target.closest('.ctl') : null;
+  if (ev.target.hasAttribute && ev.target.hasAttribute('data-foto')) {
+    if (ev.type === 'change' && ev.target.files[0]) subirFoto(ev.target.closest('.foto'), ev.target.files[0]);
+    return;
+  }
   if (!el || el.id === 'fecha') return;
   if (ev.target.classList.contains('buscar')) { // lo escrito solo filtra: el dato es el nombre que se elige
     if (ev.type === 'input') filtrarVarios(el);
@@ -1225,6 +1315,7 @@ function guardar() {
     });
     if (faltanEnc.length) errores.push('Datos del día: falta ' + faltanEnc.join(', '));
   }
+  if ($app.querySelector('.foto.subiendo')) { mensajeModal('Esperá un momento', 'Se está subiendo una foto. Cuando termine, tocá Guardar de nuevo.'); return; }
   $app.querySelectorAll('.varios .buscar').forEach(function (b) {
     if (b.value.trim()) errores.push('Escribiste "' + b.value.trim() + '" en "' + b.getAttribute('aria-label') + '" pero no lo elegiste: tocá el nombre en la lista, o borrá lo escrito');
   });
@@ -1475,6 +1566,7 @@ function valorImpreso(c, v) {
   if (v === null || v === undefined || v === '') return '';
   if (c.tipo === 'numero') return mostrarNumero(v);
   if (c.tipo === 'fecha') return fechaCorta(v);
+  if (c.tipo === 'foto') return 'Sí';
   return String(v);
 }
 
@@ -2207,6 +2299,8 @@ var ACCIONES = {
   reabrir: reabrirDia,
   anular: anularRegistro,
   firmar: firmar,
+  'ver-foto': verFoto,
+  'quitar-foto': function (b) { ponerFoto(b.closest('.foto'), ''); },
   'marcar-hora': marcarHora,
   admin: function () { E.config = null; E.editCampos = null; E.inf = null; E.sem = null; E.semFecha = ''; abrirAdmin('personas'); },
   'sem-mover': function (b) {

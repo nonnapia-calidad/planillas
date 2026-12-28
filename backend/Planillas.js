@@ -630,6 +630,8 @@ function convertirValor_(cfg, c, s, anterior) {
       var op = TIPOS_OPCIONES[c.tipo].filter(function (o) { return o.toLowerCase() === s.toLowerCase(); })[0];
       if (!op) throw errorUsuario_('"' + c.etiqueta + '" tiene que ser ' + TIPOS_OPCIONES[c.tipo].join(' o '));
       return op;
+    case 'foto':
+      return convertirFoto_(c, s, anterior);
     default: // texto y texto_largo
       return s.slice(0, 2000);
   }

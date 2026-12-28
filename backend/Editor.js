@@ -12,7 +12,8 @@ var TIPOS_CAMPO = [
   { id: 'lista', nombre: 'Lista de opciones' },
   { id: 'si_no', nombre: 'Sí / No' },
   { id: 'cumple', nombre: 'Cumple / No cumple' },
-  { id: 'neg_pos', nombre: 'Negativo / Positivo' }
+  { id: 'neg_pos', nombre: 'Negativo / Positivo' },
+  { id: 'foto', nombre: 'Foto' }
 ];
 
 var NOMBRES_FORMA = { por_item: 'Una fila por ítem de una lista', filas: 'Registros libres', control: 'Lista de control del día (un registro por día)' };
@@ -190,6 +191,7 @@ function accAdminGuardarCampo_(p) {
 
   var NOMBRE_NIVEL = { fila: 'Fila', encabezado: 'Encabezado', detalle: 'Detalle', lista: 'Lista' };
   var nivel = NOMBRE_NIVEL[nivelCampo_(actual ? actual['Nivel'] : p.nivel)];
+  if (tipo === 'foto' && nivel !== 'Fila') throw errorUsuario_('Una foto solo puede ir en cada fila.');
   var datos = {
     'Etiqueta': etiqueta, 'Tipo': tipo, 'Lista o valores': lista, 'Obligatorio': obligatorio,
     'Suma total': p.suma && tipo === 'numero' ? 'SÍ' : 'NO',

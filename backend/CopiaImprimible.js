@@ -156,6 +156,7 @@ function valorParaPapel_(c, v) {
   if (v === null || v === undefined || v === '') return '';
   if (c.tipo === 'numero') return typeof v === 'number' ? String(v).replace('.', ',') : String(v);
   if (c.tipo === 'fecha') return fechaCortaTexto_(v);
+  if (c.tipo === 'foto') return 'Sí';
   return String(v);
 }
 

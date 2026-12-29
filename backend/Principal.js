@@ -16,6 +16,7 @@ var ACCIONES = {
   // Fotos de los registros (ej. Ekomilk)
   subirFoto: { fn: function (p, s) { return accSubirFoto_(p, s); } },
   verFoto: { fn: function (p, s) { return accVerFoto_(p, s); } },
+  conservarFoto: { admin: true, fn: function (p, s) { return accConservarFoto_(p, s); } },
   adminDatos: { admin: true, fn: function (p, s) { return accAdminDatos_(p, s); } },
   adminGuardarUsuario: { admin: true, fn: function (p, s) { return accAdminGuardarUsuario_(p, s); } },
   adminCambiarPin: { admin: true, fn: function (p, s) { return accAdminCambiarPin_(p, s); } },

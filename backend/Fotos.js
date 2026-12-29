@@ -1,9 +1,12 @@
 /**
  * Campos de tipo "Foto" (ej. Ekomilk): la foto se guarda en el Drive de la cuenta de la empresa y en el Sheet queda el link.
  * El archivo no se comparte con nadie: las tablets lo ven a través del servidor, que controla el permiso en cada pedido.
+ * A los 30 días (AJUSTES.DIAS_FOTOS) la foto va sola a la papelera del Drive, salvo que un administrador la marque "Conservar".
+ * La marca es la estrella de Drive ("Destacados"): también se puede poner o sacar desde ahí. El registro no se borra nunca.
  */
 
 var FOTO_MAX = 4000000; // letras en base64 (unos 3 MB); la pantalla ya la manda achicada
+var FOTOS_POR_NOCHE = 200; // para no pasar el tiempo que da Google
 var FOTO_MINUTOS = 360; // tiempo para guardar el registro después de sacar la foto
 
 function linkFoto_(id) { return 'https://drive.google.com/file/d/' + id + '/view'; }
@@ -49,16 +52,68 @@ function convertirFoto_(c, s, anterior) {
   return s;
 }
 
-/** Devuelve la foto para verla en la pantalla, solo si es de un registro de esa planilla. */
-function accVerFoto_(p, ses) {
-  var ctx = contextoFoto_(p, ses);
+/** El id de la foto, solo si es de un registro de esa planilla (o recién sacada para ella). */
+function fotoPedida_(ctx, p) {
   var id = idFoto_(p.link);
   var esDeLaPlanilla = id && (CacheService.getScriptCache().get('foto_' + id) === ctx.pl.id || fotoEnRegistros_(ctx, linkFoto_(id)));
   if (!esDeLaPlanilla) throw errorUsuario_('No se encontró esa foto.');
+  return id;
+}
+
+/** { conservar, papelera, vence: último día que se guarda } */
+function estadoFoto_(id) {
+  var a;
+  try {
+    a = Drive.Files.get(id, { fields: 'id,starred,trashed,createdTime' });
+  } catch (e) {
+    throw errorUsuario_('Esta foto ya no está: las fotos se borran a los ' + AJUSTES.DIAS_FOTOS + ' días si no se marcan "Conservar". Los datos del registro siguen guardados.');
+  }
+  return {
+    conservar: !!a.starred, papelera: !!a.trashed,
+    vence: sumarDias_(Utilities.formatDate(new Date(a.createdTime), zona_(), 'yyyy-MM-dd'), AJUSTES.DIAS_FOTOS)
+  };
+}
+
+/** Un administrador marca una foto para que no se borre (si ya estaba en la papelera, la recupera) o le saca la marca. */
+function accConservarFoto_(p, ses) {
+  var ctx = contextoFoto_(p, ses);
+  var id = fotoPedida_(ctx, p);
+  estadoFoto_(id); // corta si ya no existe
+  Drive.Files.update(p.conservar ? { starred: true, trashed: false } : { starred: false }, id);
+  hoja_(HOJAS.HISTORIAL).appendRow([new Date(), ses.nombre + ' (' + ses.email + ')', ctx.pl.codigo, '', 'Foto',
+    p.conservar ? 'Se borra sola' : 'Conservar', p.conservar ? 'Conservar' : 'Se borra sola', linkFoto_(id)]);
+  return estadoFoto_(id);
+}
+
+/** Todas las noches: manda a la papelera las fotos vencidas sin marcar. Solo mira dentro de la carpeta de fotos de la app. */
+function borrarFotosViejas_() {
+  var raiz = PropertiesService.getScriptProperties().getProperty('CARPETA_FOTOS');
+  if (!raiz) return 0;
+  var limite = claveADate_(sumarDias_(hoyClave_(), -AJUSTES.DIAS_FOTOS)).toISOString();
+  var borradas = 0;
+  var meses = Drive.Files.list({ q: "'" + raiz + "' in parents and trashed = false and mimeType = '" + TIPO_CARPETA + "'", fields: 'files(id,name)', pageSize: 1000 }).files || [];
+  meses.forEach(function (mes) {
+    if (borradas >= FOTOS_POR_NOCHE) return; // las que falten, la noche siguiente
+    var fotos = Drive.Files.list({
+      q: "'" + mes.id + "' in parents and trashed = false and mimeType = 'image/jpeg' and starred = false and createdTime < '" + limite + "'",
+      fields: 'files(id)', pageSize: FOTOS_POR_NOCHE - borradas
+    }).files || [];
+    fotos.forEach(function (f) { Drive.Files.update({ trashed: true }, f.id); borradas++; });
+  });
+  if (borradas) {
+    hoja_(HOJAS.HISTORIAL).appendRow([new Date(), 'Automático', '', '', 'Fotos', '', borradas + ' a la papelera', 'Pasaron ' + AJUSTES.DIAS_FOTOS + ' días y no estaban marcadas "Conservar"']);
+  }
+  return borradas;
+}
+
+/** Devuelve la foto para verla en la pantalla. */
+function accVerFoto_(p, ses) {
+  var id = fotoPedida_(contextoFoto_(p, ses), p);
+  var estado = estadoFoto_(id);
   var r = UrlFetchApp.fetch('https://www.googleapis.com/drive/v3/files/' + id + '?alt=media',
     { headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() }, muteHttpExceptions: true });
   if (r.getResponseCode() !== 200) throw errorUsuario_('No se pudo abrir la foto. Puede que la hayan borrado del Drive.');
-  return { foto: 'data:image/jpeg;base64,' + Utilities.base64Encode(r.getContent()) };
+  return { foto: 'data:image/jpeg;base64,' + Utilities.base64Encode(r.getContent()), estado: estado };
 }
 
 function fotoEnRegistros_(ctx, link) {

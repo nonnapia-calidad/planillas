@@ -17,6 +17,7 @@ var E = {
   planilla: null,      // planilla abierta
   admin: null,         // datos de administración
   fotos: {},           // fotos ya vistas o sacadas (link → imagen); se olvidan al volver al inicio
+  estadoFotos: {},     // link → si se conserva o hasta cuándo queda
   sucio: false         // hay cambios sin guardar
 };
 
@@ -295,7 +296,7 @@ function cargarInicio() {
 
 function pintarInicio() {
   if (!E.info || E.infoVieja) return cargarInicio(); // cambió la configuración: se vuelve a pedir
-  E.planilla = null; E.sucio = false; E.fotos = {};
+  E.planilla = null; E.sucio = false; E.fotos = {}; E.estadoFotos = {};
   pintarEncabezado();
   var grupos = {}, orden = [];
   var yaGrupo = {};
@@ -1110,14 +1111,32 @@ function subirFoto(caja, archivo) {
 
 function verFoto(b) {
   var link = leerValor(b.closest('.foto').querySelector('.ctl')), planillaId = E.planilla.planilla.id;
-  var mostrar = function (cuerpo) {
-    modal('<div class="foto-grande">' + cuerpo + '</div><div class="fila-botones"><button class="boton principal" data-m="cancelar">Cerrar</button></div>');
+  var admin = E.info.tipo === 'admin', estado = E.estadoFotos[link];
+  var mostrar = function (cuerpo, conEstado) {
+    modal('<div class="foto-grande">' + cuerpo + '</div>' + (conEstado ? '<p class="modal-texto foto-estado">' + estadoFotoTexto(estado) + '</p>' : '') +
+      '<div class="fila-botones">' + (conEstado && admin ? '<button class="boton secundario" data-m="conservar">' + (estado.conservar ? 'Dejar de conservar' : '📌 Conservar') + '</button>' : '') +
+      '<button class="boton principal" data-m="cancelar">Cerrar</button></div><p class="form-error"></p>',
+      function (m) {
+        var c = m.querySelector('[data-m="conservar"]');
+        if (c) c.onclick = function () {
+          c.disabled = true; c.textContent = 'Guardando…';
+          api('conservarFoto', { planillaId: planillaId, link: link, conservar: !estado.conservar }).then(function (r) {
+            E.estadoFotos[link] = r;
+            if (m.contains(c)) verFoto(b);
+          }).catch(function (err) {
+            if (err.codigo === 'SESION' || err.codigo === 'DENEGADO') return manejarError(err);
+            c.disabled = false; c.textContent = estado.conservar ? 'Dejar de conservar' : '📌 Conservar';
+            m.querySelector('.form-error').textContent = err.message;
+          });
+        };
+      });
   };
-  if (E.fotos[link]) return mostrar('<img src="' + E.fotos[link] + '" alt="Foto del registro">');
+  // al administrador se le muestra siempre hasta cuándo queda, para que pueda conservarla
+  if (E.fotos[link] && (estado || !admin)) return mostrar('<img src="' + E.fotos[link] + '" alt="Foto del registro">', !!estado);
   mostrar('<div class="cargando"><div class="ruedita"></div>Abriendo la foto…</div>');
   var espera = $modal.firstChild;
   api('verFoto', { planillaId: planillaId, link: link }).then(function (r) {
-    E.fotos[link] = r.foto;
+    E.fotos[link] = r.foto; E.estadoFotos[link] = r.estado;
     if ($modal.firstChild === espera) verFoto(b); // si no la cerró mientras cargaba
   }).catch(function (err) {
     cerrarModal();
@@ -1125,6 +1144,12 @@ function verFoto(b) {
     if (err.codigo === 'SESION' || err.codigo === 'DENEGADO') return manejarError(err);
     mensajeModal('No se pudo ver la foto', err.message, 'texto-error');
   });
+}
+
+function estadoFotoTexto(e) {
+  return e.conservar ? '📌 Marcada para <b>conservar</b>: no se borra.'
+    : e.papelera ? 'Ya pasó su plazo: está en la papelera del Drive y en unos días se borra del todo.'
+    : 'Se guarda hasta el <b>' + esc(fechaCorta(e.vence)) + '</b>. Después se borra sola; los datos del registro quedan.';
 }
 
 /* Lista donde se puede elegir a más de uno: cada elegido es una etiqueta con ✕; se guardan separados por coma. */
@@ -1694,7 +1719,7 @@ function fotosImpresas(fotos) {
   var html = '';
   for (var i = 0; i < fotos.length; i += 4) {
     html += '<section class="imp-fotos"><h3>Fotos</h3><div>' + fotos.slice(i, i + 4).map(function (x) {
-      return '<figure>' + (E.fotos[x.link] ? '<img src="' + E.fotos[x.link] + '" alt="">' : '<p class="imp-sin-foto">No se pudo abrir esta foto.</p>') +
+      return '<figure>' + (E.fotos[x.link] ? '<img src="' + E.fotos[x.link] + '" alt="">' : '<p class="imp-sin-foto">No se pudo abrir esta foto. Puede que ya se haya borrado (se guardan 30 días).</p>') +
         '<figcaption>' + esc(x.texto) + '</figcaption></figure>';
     }).join('') + '</div></section>';
   }

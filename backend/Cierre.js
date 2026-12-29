@@ -47,13 +47,18 @@ function accReabrirDia_(p, ses) {
   return accAbrirPlanilla_({ planillaId: pl.id, fecha: clave, operador: p.operador }, ses);
 }
 
-/** Lo ejecuta Google todas las noches (lo programa "instalar"): cierra los días anteriores y hace la copia de seguridad. */
+/** Lo ejecuta Google todas las noches (lo programa "instalar"): cierra los días anteriores, hace la copia de seguridad y borra las fotos viejas. */
 function cerrarDiasAnteriores() {
   cerrarDias_();
   try {
     copiaDeSeguridad_();
   } catch (err) {
     console.error('No se pudo hacer la copia de seguridad: ' + err);
+  }
+  try {
+    borrarFotosViejas_();
+  } catch (err) {
+    console.error('No se pudieron borrar las fotos viejas: ' + err);
   }
 }
 

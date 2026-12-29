@@ -21,6 +21,9 @@ var AJUSTES = {
   INTENTOS_PIN: 5,
   MINUTOS_BLOQUEO: 15,
 
+  // Días que se guardan las fotos de los registros; las marcadas "Conservar" no se borran nunca.
+  DIAS_FOTOS: 30,
+
   // Minutos que el servidor recuerda la configuración para responder más rápido.
   MINUTOS_CACHE_CONFIG: 10
 };

@@ -760,24 +760,41 @@ function tocarLugar(b) {
   if (!E.planilla.puedeCargar) { aviso('Hoy no se puede cargar en esta planilla.', 'error'); return; }
   var cQueso = campoPorId('queso'), cResp = campoPorId('responsable');
   modal('<h2>Entra a salmuera</h2><p class="modal-texto">' + esc(donde) + '</p><form class="formulario">' +
-    '<label>Queso<select name="queso" required><option value="">—</option>' + cQueso.opciones.map(function (o) { return '<option>' + esc(o) + '</option>'; }).join('') + '</select></label>' +
+    '<label>' + esc(cQueso.etiqueta) + quesoHtml(cQueso) + '</label>' +
     '<label>Fecha de salida de salmuera<input type="date" name="salida" required min="' + esc(E.planilla.hoy) + '"></label>' +
     '<label>Responsable<select name="responsable" required><option value="">—</option>' + cResp.opciones.map(function (o) {
       return '<option' + (o === valorInicial(cResp) ? ' selected' : '') + '>' + esc(o) + '</option>'; }).join('') + '</select></label>' +
     pieFormulario('Guardar'),
     function (m) {
       var f = m.querySelector('form');
+      if (f.otroQueso) f.queso.onchange = function () {
+        f.otroQueso.hidden = f.queso.value !== OTRO_QUESO;
+        f.otroQueso.required = !f.otroQueso.hidden;
+        if (!f.otroQueso.hidden) f.otroQueso.focus();
+      };
       f.onsubmit = function (ev) {
         ev.preventDefault();
+        var queso = (f.queso.value === OTRO_QUESO ? f.otroQueso : f.queso).value.trim();
+        if (!queso) { m.querySelector('.form-error').textContent = 'Escribí el queso.'; return; }
         var boton = f.querySelector('[type="submit"]');
         boton.disabled = true; boton.textContent = 'Guardando…';
-        var valores = { pileta: pileta, casillero: cas, lugar: lugar, queso: f.queso.value, salida: f.salida.value, responsable: f.responsable.value };
+        var valores = { pileta: pileta, casillero: cas, lugar: lugar, queso: queso, salida: f.salida.value, responsable: f.responsable.value };
         guardarDesdeMapa(E.planilla.hoy, [{ valores: valores }], 'Guardado ✓', function (err) {
           boton.disabled = false; boton.textContent = 'Guardar';
           m.querySelector('.form-error').textContent = err.message;
         });
       };
     });
+}
+
+/** Campo de lista: solo se elige. Campo de texto: se elige un tipo de queso o, con "Otro", se escribe. */
+var OTRO_QUESO = '*otro*';
+function quesoHtml(c) {
+  var libre = c.tipo !== 'lista', opciones = libre ? E.planilla.quesosSugeridos || [] : c.opciones;
+  if (libre && !opciones.length) return '<input name="queso" required autocomplete="off">';
+  return '<select name="queso" required><option value="">—</option>' + opciones.map(function (o) { return '<option>' + esc(o) + '</option>'; }).join('') +
+    (libre ? '<option value="' + OTRO_QUESO + '">✏ Otro (escribir)</option></select><input name="otroQueso" autocomplete="off" placeholder="Escribí el queso" aria-label="Escribí el queso" hidden>' : '</select>') +
+    (opciones.length ? '' : '<span class="chico">La lista está vacía. Avisale a un administrador: se carga en ⚙ Administración → Listas.</span>');
 }
 
 function lugarOcupado(q, donde) {

@@ -20,7 +20,7 @@ var AYUDA_PLANILLAS = {
     'Completá acidez, pH y dosis a medida que los tenés, y guardá. Cualquiera del sector puede seguir una tina que empezó otro.',
     'Las horas no se escriben: tocá el botón ⏱ en el momento en que pasa y confirmá. Quedan guardadas solas.',
     'Abajo, en Insumos del día, cargá cada insumo con su lote. Para otro más, tocá "+ Agregar insumo".'],
-  R010: ['Cuando entra un queso: tocá el lugar libre donde lo pusiste, elegí el queso, la fecha de salida y el responsable, y tocá Guardar.',
+  R010: ['Cuando entra un queso: tocá el lugar libre donde lo pusiste, elegí el queso (si no está, tocá "Otro" y escribilo), la fecha de salida y el responsable, y tocá Guardar.',
     'Cuando sale: tocá el lugar de ese queso y después "✔ Salió de salmuera". Funciona aunque haya entrado otro día.',
     'Colores: gris es libre, celeste está en salmuera, naranja sale hoy y rojo está atrasado (avisá a tu responsable).',
     'Si cargaste un queso por error, anulalo el mismo día, abajo, en "Entraron hoy".'],

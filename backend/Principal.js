@@ -42,6 +42,7 @@ var ACCIONES = {
   adminInformeTamberos: { admin: true, fn: function (p) { return accAdminInformeTamberos_(p); } },
   adminLeerFunesil: { admin: true, fn: function (p) { return accAdminLeerFunesil_(p); } },
   adminArmarInformes: { admin: true, fn: function (p, s) { return accAdminArmarInformes_(p, s); } },
+  adminGuardarReloj: { admin: true, fn: function (p) { return accAdminGuardarReloj_(p); } },
   // Producción semanal (leche, hormas, kilos y rinde)
   adminProduccionSemanal: { admin: true, fn: function (p) { return accAdminProduccionSemanal_(p); } }
 };

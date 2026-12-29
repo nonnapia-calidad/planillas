@@ -64,7 +64,7 @@ function datosImpresion_(cfg, pl, desde, hasta) {
       nombreDetalle: pl.nombreDetalle, nombreLista: pl.nombreLista, ficha: pl.ficha || pl.forma === 'control', firmasImprimir: pl.firmasImprimir,
       grupo: pl.grupo, pestana: pl.pestana
     },
-    desde: desde, hasta: hasta,
+    desde: desde, hasta: hasta, reloj: pl.id === PLANILLA_RELOJ ? cfg.reloj : [],
     campos: camposFila.concat(camposEnc, camposDet, camposLis).map(function (c) { return campoParaCliente_(cfg, c, []); }),
     dias: Object.keys(porDia).sort().map(function (k) { return porDia[k]; }),
     generado: Utilities.formatDate(new Date(), zona_(), 'dd/MM/yyyy HH:mm')

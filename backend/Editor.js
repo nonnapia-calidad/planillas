@@ -45,6 +45,7 @@ function accAdminConfig_() {
     listas: Object.keys(cfg.listas).filter(function (n) { return n !== LISTA_CERRADAS; }).sort(function (a, b) { return a.localeCompare(b, 'es'); })
       .map(function (n) { return { nombre: n, items: cfg.listas[n], fija: listaFija_(n), seEscribe: !listaCerrada_(cfg, n), siempreCerrada: LISTAS_SOLO_ELEGIR.indexOf(n) >= 0 }; }),
     sectores: sectoresConocidos_(),
+    reloj: cfg.reloj, planillaReloj: PLANILLA_RELOJ, quesosReloj: quesosReloj_(cfg),
     tipos: TIPOS_CAMPO,
     formas: FORMAS.map(function (f) { return { id: f, nombre: NOMBRES_FORMA[f] || f }; })
   };
@@ -328,6 +329,7 @@ function accAdminGuardarItemLista_(p) {
   if (repetido) throw errorUsuario_('Ya hay un ítem activo llamado "' + nombre + '" en ' + lista + '.');
   if (actual) {
     escribirCampos_(sh, mc, actual._fila, { 'Nombre': nombre });
+    if (cfgListaDeQuesos_() === lista) renombrarQuesoReloj_(texto_(actual['Nombre']), nombre);
   } else {
     agregarFila_(sh, mc, {
       'Lista': lista, 'ID': 'L' + generarId_(), 'Nombre': nombre, 'Activo': 'SÍ',

@@ -144,7 +144,7 @@ function momentoTexto_(v) {
 function config_() {
   var cache = CacheService.getScriptCache();
   var guardado = leerCacheGrande_(cache, 'config');
-  if (guardado) return JSON.parse(guardado);
+  if (guardado) return conectarReloj_(JSON.parse(guardado));
 
   var planillas = leerTabla_(HOJAS.PLANILLAS).map(function (p) {
     return {
@@ -201,9 +201,9 @@ function config_() {
   });
   Object.keys(listas).forEach(function (k) { listas[k].sort(function (a, b) { return a.orden - b.orden; }); });
 
-  var cfg = { planillas: planillas, campos: campos, listas: listas };
+  var cfg = { planillas: planillas, campos: campos, listas: listas, reloj: leerReloj_(campos) };
   guardarCacheGrande_(cache, 'config', JSON.stringify(cfg), AJUSTES.MINUTOS_CACHE_CONFIG * 60);
-  return cfg;
+  return conectarReloj_(cfg);
 }
 
 /** Sectores de la planta, en el orden del proceso. Se pueden sumar otros escribiéndolos en una planilla o tablet. */

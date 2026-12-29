@@ -168,6 +168,7 @@ function accAbrirPlanilla_(p, ses) {
     quesosSugeridos: pl.vista === VISTA_MAPA_SALADO ? quesosSugeridos_(cfg, camposFila) : null,
     // Producción general: la leche que entró ese día (sale sola de la R-001 / R-002) y el rendimiento del día
     produccion: pl.id === PLANILLA_PRODUCCION ? resumenDelDia_(cfg, clave, filas) : null,
+    reloj: pl.id === PLANILLA_RELOJ ? cfg.reloj : [], ahora: Utilities.formatDate(new Date(), zona_(), 'HH:mm:ss'), // reloj de tina: cuenta con la hora del servidor
     corrigeHoras: esAdmin_(ses), // las horas con botón solo las puede escribir un administrador
     puedeCargar: puedeCargar_(ctx),
     cerrado: !abierto, reapertura: reapertura, puedeReabrir: !abierto && esAdmin_(ses)

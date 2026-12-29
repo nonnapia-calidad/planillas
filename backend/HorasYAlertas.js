@@ -75,6 +75,7 @@ function rangoTexto_(c) {
 
 /** Lo que se compara con el rango: el número, o en una hora los minutos desde la etapa anterior. null si no se puede calcular. */
 function valorParaRango_(c, valores) {
+  c = conReloj_(c, valores);
   if (c.tipo === 'numero') return typeof valores[c.id] === 'number' ? valores[c.id] : null;
   if (c.tipo !== 'hora' || !c.medirDesde) return null;
   var min = function (h) { var m = /^(\d{1,2}):(\d{2})$/.exec(comparable_(h)); return m ? Number(m[1]) * 60 + Number(m[2]) : null; };
@@ -83,6 +84,7 @@ function valorParaRango_(c, valores) {
 }
 
 function fueraDeRango_(c, valores) {
+  c = conReloj_(c, valores);
   var v = c.avisaRango ? valorParaRango_(c, valores) : null;
   return v !== null && ((c.min !== null && v < c.min) || (c.max !== null && v > c.max));
 }
@@ -91,6 +93,7 @@ function fueraDeRango_(c, valores) {
 
 function juntarAlertas_(campos, nuevos, anteriores, nombreFila, alertas) {
   campos.forEach(function (c) {
+    c = conReloj_(c, nuevos);
     if (fueraDeRango_(c, nuevos) && valorParaRango_(c, anteriores) !== valorParaRango_(c, nuevos)) {
       // en registros sin nombre propio (ej. R-008) se aclara cuál es con los dos primeros datos: "N° de tina 3, Tipo de queso Sardo"
       var cual = !/^Registro \d+$/.test(nombreFila) ? nombreFila : campos.slice(0, 2).map(function (x) { return x.etiqueta + ' ' + comparable_(nuevos[x.id]); }).join(', ');

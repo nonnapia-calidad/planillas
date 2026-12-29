@@ -423,3 +423,41 @@ tr.anulada > th, tr.anulada > td:not(.col-estado) { color: var(--gris); text-dec
 .ayuda-item p { margin: 0 4px 12px 20px; }
 .ayuda-campos li { margin-bottom: 6px; }
 .ayuda-pie { position: sticky; bottom: -20px; background: #fff; padding: 12px 0; }
+
+/* Reloj de tina */
+#relojes { margin: 14px 0; }
+.relojes { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 14px; margin-top: 12px; }
+.reloj-tina { border: 2px solid var(--celeste); border-radius: 12px; padding: 12px; background: #fff; }
+.reloj-tina.atrasada { border-color: var(--rojo); }
+.reloj-tina .boton { width: 100%; margin-top: 8px; white-space: normal; }
+.reloj-titulo { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; font-size: 1.1rem; }
+.reloj-dibujo { display: block; width: 100%; max-width: 270px; margin: 6px auto; }
+.r-fondo, .r-va { fill: none; stroke-width: 14; }
+.r-fondo { stroke: #E3E3E3; }
+.r-va { stroke: var(--celeste); }
+.r-va.pasado { stroke: var(--rojo); }
+.r-punto { fill: #fff; stroke: var(--celeste-oscuro); stroke-width: 2; }
+.r-punto.hecha { fill: var(--celeste-oscuro); }
+.r-punto.sigue { stroke-width: 4; }
+.r-num { font-size: 12px; font-weight: 700; text-anchor: middle; }
+.r-num.hecha { fill: #fff; }
+.r-van { font-size: 26px; font-weight: 800; text-anchor: middle; }
+.r-ideal { font-size: 13px; text-anchor: middle; fill: var(--gris); }
+.reloj-proxima { display: flex; flex-direction: column; background: var(--celeste-claro); border-radius: 8px; padding: 10px 12px; }
+.reloj-proxima b { font-size: 1.5rem; }
+.reloj-proxima.pasada { background: #FFF4D6; }
+.reloj-proxima.tarde { background: var(--rojo-claro); color: var(--rojo); }
+.reloj-etapas { margin: 12px 0 0; padding-left: 28px; }
+.reloj-etapas li { padding: 4px 0; border-bottom: 1px solid #eee; color: var(--gris); }
+.reloj-etapas li > span + span { float: right; }
+.reloj-etapas li.hecha, .reloj-etapas li.sigue { color: var(--negro); }
+.reloj-etapas li.sigue { font-weight: 700; }
+.reloj-etapas .mal { color: var(--rojo); font-weight: 800; }
+.tinas-chicas { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
+.tina-chica { border: 1px solid var(--borde); border-radius: 10px; padding: 10px 14px; background: #fff; }
+.tina-chica p { margin: 4px 0 6px; }
+.tabla-reloj input:not([type="checkbox"]) { min-height: 48px; width: 100%; padding: 6px 10px; border: 2px solid var(--borde); border-radius: 8px; }
+.tabla-reloj .er-nombre { min-width: 220px; }
+.tabla-reloj .er-num { min-width: 80px; }
+.tabla-reloj input[type="checkbox"] { width: 28px; height: 28px; }
+.er-total { font-size: 1.15rem; }

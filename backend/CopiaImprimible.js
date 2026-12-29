@@ -305,6 +305,7 @@ function cuerposDelDia_(r) {
               }).join('<br>') + '</td>';
             }
             var v = f.valores[c.id];
+            c = conReloj_(c, f.valores, r.reloj);
             if (c.suma && !anulada && typeof v === 'number') totales[c.id] = (totales[c.id] || 0) + v;
             return '<td' + (!anulada && fueraDeRango_(c, f.valores) ? ' style="color:#C62828;font-weight:bold"' : '') + '>' + escHtml_(valorParaPapel_(c, v)) + (c.medirDesde && valorParaRango_(c, f.valores) !== null ? ' (' + valorParaRango_(c, f.valores) + ' min)' : '') + '</td>';
           }).join('') +

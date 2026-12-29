@@ -1037,15 +1037,18 @@ function estadoTina(fila) {
     if (hora !== null) ultima = i;
     return { id: e.id, nombre: e.nombre, ideal: e.ideal, min: e.min, max: e.max, opcional: e.opcional, hora: hora };
   });
+  var inicio = etapas.length ? etapas[0].hora : null, fin = etapas.length ? etapas[etapas.length - 1].hora : null;
+  var desde = function (a, b) { return b < a ? b + 1440 - a : b - a; };
+  var lugar = 0; // en qué minuto de la tina va cada etapa: las marcadas, el real; las que faltan, el ideal contado desde la última marcada
   etapas.forEach(function (e, i) {
     e.salteada = e.hora === null && i < ultima;
     if (!(e.salteada && e.opcional)) ideal += e.ideal; // lo que no llevó no cuenta
-    e.lugar = ideal;
+    if (e.hora !== null && inicio !== null) lugar = desde(inicio, e.hora);
+    else if (!e.salteada) lugar += e.ideal;
+    e.lugar = lugar;
   });
-  var inicio = etapas.length ? etapas[0].hora : null, fin = etapas.length ? etapas[etapas.length - 1].hora : null;
-  var desde = function (a, b) { return b < a ? b + 1440 - a : b - a; };
   return {
-    etapas: etapas, ideal: ideal, inicio: inicio, terminada: fin !== null, proxima: fin === null ? ultima + 1 : -1,
+    etapas: etapas, ideal: ideal, total: lugar, inicio: inicio, terminada: fin !== null, proxima: fin === null ? ultima + 1 : -1,
     van: inicio === null ? null : fin !== null ? desde(inicio, fin) : Math.floor(minutosDesde(inicio)), // minutos desde el inicio
     ultima: ultima >= 0 ? etapas[ultima].hora : null,
     enEsta: ultima >= 0 ? Math.floor(minutosDesde(etapas[ultima].hora)) : 0 // minutos desde la última etapa marcada
@@ -1117,12 +1120,12 @@ function relojHtml(f, t, nombre, puede) {
     }).join('') + '</ol>' + botonAnularTina(f, nombre) + '</div>';
 }
 
-/** Como una pizza: entera es el tiempo total ideal, cada etapa es una porción y se va pintando con el tiempo. */
+/** Como una pizza: entera es lo que va a durar la tina según cómo viene, cada etapa es una porción y se va pintando con el tiempo. */
 function relojDibujo(t) {
-  var R = 90, total = t.ideal || 1;
+  var R = 90, total = t.total || 1;
   var punto = function (min) { var a = Math.min(min / total, 1) * 2 * Math.PI; return [(110 + R * Math.sin(a)).toFixed(1), (110 - R * Math.cos(a)).toFixed(1)]; };
   // la última cae en el mismo lugar que la primera
-  var marcas = t.etapas.map(function (e, i) { return { e: e, i: i, p: punto(e.lugar) }; }).filter(function (m) { return !(m.e.salteada && m.e.opcional) && m.i < t.etapas.length - 1; });
+  var marcas = t.etapas.map(function (e, i) { return { e: e, i: i, p: punto(e.lugar) }; }).filter(function (m) { return !m.e.salteada && m.i < t.etapas.length - 1; });
   var pasado = t.van > total ? ' pasado' : '';
   // lo pintado es un círculo de la mitad del radio con un borde tan ancho que llega del centro a la orilla
   return '<svg class="reloj-dibujo" viewBox="0 0 220 224" role="img" aria-label="Van ' + t.van + ' minutos de ' + t.ideal + '">' +
@@ -1135,7 +1138,8 @@ function relojDibujo(t) {
       var hecha = m.e.hora !== null ? ' hecha' : '';
       return '<circle class="r-punto' + (hecha || (m.i === t.proxima ? ' sigue' : '')) + '" cx="' + m.p[0] + '" cy="' + m.p[1] + '" r="12"/><text class="r-num' + hecha + '" x="' + m.p[0] + '" y="' + (Number(m.p[1]) + 4) + '">' + (m.i + 1) + '</text>';
     }).join('') +
-    '</svg><p class="reloj-van"><b>' + duracion(t.van) + '</b> de ' + duracion(t.ideal) + ' ideal</p>';
+    '</svg><p class="reloj-van"><b>' + duracion(t.van) + '</b> de ' + duracion(t.ideal) + ' ideal' +
+    (t.total !== t.ideal && t.van <= t.total ? '<br><small>Así como viene, termina en ' + duracion(t.total) + '</small>' : '') + '</p>';
 }
 
 /** Lo que falta para la próxima etapa (o lo que ya se pasó), con segundos. */

@@ -436,6 +436,10 @@ tr.anulada > th, tr.anulada > td:not(.col-estado) { color: var(--gris); text-dec
 .r-fondo { stroke: #E3E3E3; }
 .r-va { stroke: var(--celeste); }
 .r-va.pasado { stroke: var(--rojo); }
+.r-aguja { stroke: var(--negro); stroke-width: 5; stroke-linecap: round; }
+.r-aguja.pasado { stroke: var(--rojo); }
+.r-segundos { stroke: var(--rojo); stroke-width: 4; stroke-linecap: round; transform-box: view-box; transform-origin: 110px 110px; animation: segundero 60s linear infinite; }
+@keyframes segundero { to { transform: rotate(360deg); } }
 .r-punto { fill: #fff; stroke: var(--celeste-oscuro); stroke-width: 2; }
 .r-punto.hecha { fill: var(--celeste-oscuro); }
 .r-punto.sigue { stroke-width: 4; }
@@ -444,7 +448,7 @@ tr.anulada > th, tr.anulada > td:not(.col-estado) { color: var(--gris); text-dec
 .r-van { font-size: 26px; font-weight: 800; text-anchor: middle; }
 .r-ideal { font-size: 13px; text-anchor: middle; fill: var(--gris); }
 .reloj-proxima { display: flex; flex-direction: column; background: var(--celeste-claro); border-radius: 8px; padding: 10px 12px; }
-.reloj-proxima b { font-size: 1.5rem; }
+.reloj-proxima b { font-size: 1.5rem; font-variant-numeric: tabular-nums; }
 .reloj-proxima.pasada { background: #FFF4D6; }
 .reloj-proxima.tarde { background: var(--rojo-claro); color: var(--rojo); }
 .reloj-etapas { margin: 12px 0 0; padding-left: 28px; }

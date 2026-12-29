@@ -579,6 +579,7 @@ function pintarPlanilla() {
   $app.querySelectorAll('.segmentado').forEach(pintarSegmentado);
   $app.querySelectorAll('.ctl').forEach(function (el) { validarControl(el); });
   $app.querySelectorAll('tbody tr[data-item]').forEach(aplicarCondiciones);
+  moverAgujas();
   recalcular();
 }
 
@@ -990,6 +991,12 @@ function ponerEnHora(ahora) {
 }
 function minutosAhora() { return E.relojBase ? E.relojBase.minutos + (Date.now() - E.relojBase.en) / 60000 : 0; }
 
+/** Minutos (con decimales) que pasaron desde esa hora. */
+function minutosDesde(hora) {
+  var van = minutosAhora() - hora;
+  return van >= 0 ? van : van > -2 ? 0 : van + 1440; // la tablet puede ir un segundo atrás del servidor; si no, pasó la medianoche
+}
+
 /** Las etapas de ese queso: las propias o, si no tiene, las de todos (igual que el servidor). */
 function etapasDe(reloj, queso) {
   queso = String(queso || '').trim().toLowerCase();
@@ -1036,11 +1043,11 @@ function estadoTina(fila) {
   });
   var inicio = etapas.length ? etapas[0].hora : null, fin = etapas.length ? etapas[etapas.length - 1].hora : null;
   var desde = function (a, b) { return b < a ? b + 1440 - a : b - a; };
-  var ahora = Math.floor(minutosAhora());
   return {
     etapas: etapas, ideal: ideal, inicio: inicio, terminada: fin !== null, proxima: fin === null ? ultima + 1 : -1,
-    van: inicio === null ? null : desde(inicio, fin !== null ? fin : ahora), // minutos desde el inicio
-    enEsta: ultima >= 0 ? desde(etapas[ultima].hora, ahora) : 0 // minutos desde la última etapa marcada
+    van: inicio === null ? null : fin !== null ? desde(inicio, fin) : Math.floor(minutosDesde(inicio)), // minutos desde el inicio
+    ultima: ultima >= 0 ? etapas[ultima].hora : null,
+    enEsta: ultima >= 0 ? Math.floor(minutosDesde(etapas[ultima].hora)) : 0 // minutos desde la última etapa marcada
   };
 }
 
@@ -1095,8 +1102,7 @@ function relojHtml(f, t, nombre, puede) {
   }
   return '<div class="reloj-tina' + (tarde ? ' atrasada' : '') + '"><div class="reloj-titulo"><b>' + esc(nombre) + '</b><span class="chico">Empezó ' + esc(f.valores[t.etapas[0].id]) + '</span></div>' +
     relojDibujo(t) +
-    '<div class="reloj-proxima' + (tarde ? ' tarde' : falta < 0 ? ' pasada' : '') + '"><span>Próxima: ' + esc(p.nombre) + '</span><b>' +
-    (falta > 0 ? 'Faltan ' + duracion(falta) : falta === 0 ? 'Es ahora' : (tarde ? '⚠ Atrasada ' : 'Pasaron ') + duracion(-falta)) + '</b>' + (rango ? '<small>' + rango + '</small>' : '') + '</div>' +
+    '<div class="reloj-proxima' + (tarde ? ' tarde' : falta <= 0 ? ' pasada' : '') + '"><span>Próxima: ' + esc(p.nombre) + '</span><b class="r-cuenta" data-desde="' + t.ultima + '" data-ideal="' + p.ideal + '"' + (tarde ? ' data-tarde="1"' : '') + '></b>' + (rango ? '<small>' + rango + '</small>' : '') + '</div>' +
     botones +
     '<ol class="reloj-etapas">' + t.etapas.map(function (e, i) {
       var c = campoPorId(e.id), mal = e.hora !== null && c && fueraDeRango(c, f.valores), min = e.hora !== null && c ? valorParaRango(c, f.valores) : null;
@@ -1109,21 +1115,45 @@ function relojHtml(f, t, nombre, puede) {
 function relojDibujo(t) {
   var R = 84, total = t.ideal || 1;
   var punto = function (min) { var a = Math.min(min / total, 1) * 2 * Math.PI; return [(110 + R * Math.sin(a)).toFixed(1), (110 - R * Math.cos(a)).toFixed(1)]; };
-  var largo = 2 * Math.PI * R, parte = Math.min(t.van / total, 1);
+  var largo = 2 * Math.PI * R, segundos = Math.floor(minutosAhora() * 60) % 60;
   return '<svg class="reloj-dibujo" viewBox="0 0 220 220" role="img" aria-label="Van ' + t.van + ' minutos de ' + t.ideal + '">' +
     '<circle class="r-fondo" cx="110" cy="110" r="' + R + '"/>' +
-    '<circle class="r-va' + (t.van > total ? ' pasado' : '') + '" cx="110" cy="110" r="' + R + '" transform="rotate(-90 110 110)" stroke-dasharray="' + (largo * parte).toFixed(1) + ' ' + largo.toFixed(1) + '"/>' +
+    '<circle class="r-va' + (t.van > total ? ' pasado' : '') + '" cx="110" cy="110" r="' + R + '" transform="rotate(-90 110 110)" data-inicio="' + t.inicio + '" data-total="' + total + '" stroke-dasharray="0 ' + largo.toFixed(1) + '"/>' +
+    '<line class="r-segundos" x1="110" y1="38" x2="110" y2="50" style="animation-delay:-' + segundos + 's"/>' +
     t.etapas.map(function (e, i) {
       if (e.salteada && e.opcional || i === t.etapas.length - 1) return ''; // la última cae en el mismo lugar que la primera
       var p = punto(e.lugar);
       return '<circle class="r-punto' + (e.hora !== null ? ' hecha' : i === t.proxima ? ' sigue' : '') + '" cx="' + p[0] + '" cy="' + p[1] + '" r="11"/><text class="r-num' + (e.hora !== null ? ' hecha' : '') + '" x="' + p[0] + '" y="' + (Number(p[1]) + 4) + '">' + (i + 1) + '</text>';
     }).join('') +
-    '<text class="r-van" x="110" y="112">' + duracion(t.van) + '</text><text class="r-ideal" x="110" y="134">de ' + duracion(t.ideal) + ' ideal</text></svg>';
+    '<text class="r-van" x="110" y="112">' + duracion(t.van) + '</text><text class="r-ideal" x="110" y="134">de ' + duracion(t.ideal) + ' ideal</text>' +
+    '<line class="r-aguja' + (t.van > total ? ' pasado' : '') + '" x1="110" y1="44" x2="110" y2="8"/></svg>';
+}
+
+/** Lo que falta para la próxima etapa (o lo que ya se pasó), con segundos. */
+function textoCuenta(falta, tarde) {
+  var s = Math.abs(falta), h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60;
+  var tiempo = (h ? h + ' h ' : '') + (h || m ? m + ' min ' : '') + (s % 60) + ' s';
+  return falta > 0 ? 'Faltan ' + tiempo : falta === 0 ? 'Es ahora' : (tarde ? '⚠ Atrasada ' : 'Pasaron ') + tiempo;
+}
+
+/** Cada segundo: la aguja avanza un poquito, pinta el círculo hasta donde va, y corre la cuenta de la próxima etapa. */
+function moverAgujas() {
+  $app.querySelectorAll('.r-cuenta').forEach(function (b) {
+    b.textContent = textoCuenta(Number(b.getAttribute('data-ideal')) * 60 - Math.floor(minutosDesde(Number(b.getAttribute('data-desde'))) * 60), b.hasAttribute('data-tarde'));
+  });
+  $app.querySelectorAll('.r-va').forEach(function (va) {
+    var van = minutosDesde(Number(va.getAttribute('data-inicio'))), largo = 2 * Math.PI * Number(va.getAttribute('r'));
+    var parte = Math.min(van / Number(va.getAttribute('data-total')), 1);
+    va.setAttribute('stroke-dasharray', (largo * parte).toFixed(2) + ' ' + largo.toFixed(2));
+    va.parentNode.querySelector('.r-aguja').setAttribute('transform', 'rotate(' + (360 * parte).toFixed(2) + ' 110 110)');
+  });
 }
 
 function pintarRelojes() {
   var caja = document.getElementById('relojes');
-  if (caja) caja.innerHTML = relojesHtml();
+  if (!caja) return;
+  caja.innerHTML = relojesHtml();
+  moverAgujas();
 }
 
 /** Marca una etapa desde el reloj. */
@@ -3009,10 +3039,11 @@ window.addEventListener('beforeunload', function (ev) {
   if (E.planilla && E.sucio) { ev.preventDefault(); ev.returnValue = ''; }
 });
 
-// El reloj de tina avanza solo (se vuelve a dibujar cuando cambia el minuto).
+// El reloj de tina avanza solo (la aguja, cada segundo; lo demás, cuando cambia el minuto).
 setInterval(function () {
-  if (document.getElementById('relojes') && E.relojMinuto !== Math.floor(minutosAhora())) pintarRelojes();
-}, 2000);
+  if (!document.getElementById('relojes')) return;
+  if (E.relojMinuto !== Math.floor(minutosAhora())) pintarRelojes(); else moverAgujas();
+}, 1000);
 
 // Si el operario dejó de usar la tablet, se "olvida" quién era (el servidor también lo controla).
 setInterval(function () {

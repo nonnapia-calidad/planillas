@@ -14,7 +14,7 @@ var HOJAS = {
 var CABECERAS = {
   Config_Planillas: ['ID', 'Código', 'Nombre', 'Sector', 'Forma', 'Lista base', 'Etiqueta ítem',
     'Hoja de registros', 'Revisión', 'FR', 'FV', 'Elaboró', 'Revisó', 'Aprobó', 'Estado', 'Orden',
-    'Edición compartida', 'Nombre del detalle', 'Nombre de la lista', 'Imprimir como ficha', 'Firmas al imprimir', 'Grupo', 'Pestaña', 'Vista'],
+    'Edición compartida', 'Nombre del detalle', 'Nombre de la lista', 'Imprimir como ficha', 'Firmas al imprimir', 'Grupo', 'Pestaña', 'Vista', 'Completar después'],
   Config_Campos: ['ID planilla', 'ID campo', 'Etiqueta', 'Tipo', 'Lista o valores', 'Obligatorio',
     'Suma total', 'Mínimo', 'Máximo', 'Decimales', 'Alerta si', 'Valor inicial', 'Nivel', 'Orden', 'Activo',
     'Mostrar si', 'Firma posterior', 'Viene de', 'Sección', 'Varios', 'Hora con botón', 'Avisar fuera de rango', 'Medir desde', 'Completar después'],
@@ -163,7 +163,9 @@ function config_() {
       // Grupo: varias planillas que se muestran en una sola tarjeta, cada una en su pestaña (ej. POES: Pre-op, Op y Post-op).
       grupo: texto_(p['Grupo']), pestana: texto_(p['Pestaña']),
       // Vista especial de la pantalla (ej. "mapa_salado": mapa de las piletas de la R-010)
-      vista: texto_(p['Vista'])
+      vista: texto_(p['Vista']),
+      // Se puede cargar también en los días siguientes (ej. Ekomilk): agregar registros y completar lo vacío, hasta DIAS_COMPLETAR días.
+      completaDespues: esSi_(p['Completar después']) && texto_(p['Forma']) === 'filas'
     };
   }).filter(function (p) { return p.id; });
   planillas.sort(function (a, b) { return a.orden - b.orden; });

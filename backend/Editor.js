@@ -97,6 +97,12 @@ function accAdminGuardarPlanilla_(p) {
     'Revisión': texto_(p.revision), 'FR': texto_(p.fr), 'FV': texto_(p.fv),
     'Elaboró': texto_(p.elaboro), 'Revisó': texto_(p.reviso), 'Aprobó': texto_(p.aprobo)
   };
+  if (p.completaDespues !== undefined) {
+    if (p.completaDespues && actual && !sigueAbierta_(config_(), { id: texto_(actual['ID']), completaDespues: forma === 'filas', vista: texto_(actual['Vista']) })) {
+      throw errorUsuario_('Cargar en los días siguientes solo se puede en planillas de registros sueltos, sin datos del día ni listas aparte.');
+    }
+    datos['Completar después'] = p.completaDespues && forma === 'filas' ? 'SÍ' : 'NO';
+  }
   if (actual) {
     if (forma === 'por_item' && datos['Etiqueta ítem'] !== texto_(actual['Etiqueta ítem'])) {
       renombrarColumna_(texto_(actual['Hoja de registros']), texto_(actual['Etiqueta ítem']), datos['Etiqueta ítem']);

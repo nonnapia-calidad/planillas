@@ -1539,6 +1539,11 @@ function quitarLinea(b) {
 /** Aviso de día cerrado (con el botón para reabrir, si es administrador) o de día reabierto. */
 function cierreHtml() {
   var d = E.planilla;
+  if (d.sigueAbierta) {
+    return '<div class="banner-reabierto">✏ Estás cargando el <b>' + esc(fechaLarga(d.fecha)) + '</b>. Podés agregar los registros que falten y completar lo que quedó vacío. Lo que ya estaba cargado no se cambia.' +
+      (d.puedeReabrir ? ' <button class="boton chico-b" data-accion="reabrir">🔓 Reabrir para corregir</button>' : '') +
+      ' <button class="boton chico-b" data-accion="ver-fecha" data-fecha="' + esc(d.hoy) + '">Ir a hoy</button></div>';
+  }
   if (d.cerrado) {
     var faltan = camposDe('fila').filter(function (c) { return c.completaDespues && d.filas.some(function (f) { return f.completables.indexOf(c.id) >= 0; }); });
     return (faltan.length ? '<div class="banner-reabierto">✏ Todavía se puede completar <b>' + esc(faltan.map(function (c) { return c.etiqueta; }).join(' · ')) + '</b> donde quedó vacío. Elegí el valor y tocá Guardar.</div>' : '') +
@@ -1550,7 +1555,10 @@ function cierreHtml() {
     return '<div class="banner-reabierto">🔓 Día reabierto hoy por ' + esc(d.reapertura.por) + '. Motivo: <b>' + esc(d.reapertura.motivo) +
       '</b>. Se puede corregir hasta las 24 h; cada cambio queda en el historial con este motivo.</div>';
   }
-  return (d.sinCompletar || []).map(function (s) {
+  var dias = (d.diasAbiertos || []).length ? '<div class="banner-reabierto">📅 ¿Falta cargar un día anterior? ' + d.diasAbiertos.map(function (x) {
+    return '<button class="boton chico-b" data-accion="ver-fecha" data-fecha="' + esc(x.fecha) + '">' + esc(fechaCorta(x.fecha)) + ' (' + (x.cantidad || 'sin') + (x.cantidad === 1 ? ' registro' : ' registros') + ')</button>';
+  }).join(' ') + '</div>' : '';
+  return dias + (d.sinCompletar || []).map(function (s) {
     return '<div class="banner-reabierto">✏ Del ' + esc(fechaCorta(s.fecha)) + ' quedó sin completar <b>' + esc(s.campo) + '</b> (' + s.cantidad + '). ' +
       '<button class="boton chico-b" data-accion="ver-fecha" data-fecha="' + esc(s.fecha) + '">Completar</button></div>';
   }).join('');
@@ -2156,17 +2164,18 @@ function formularioPlanilla(p) {
     '<label>Redactó / Elaboró<input name="elaboro" value="' + esc(p['Elaboró']) + '"></label>' +
     '<label>Revisó<input name="reviso" value="' + esc(p['Revisó']) + '"></label>' +
     '<label>Aprobó<input name="aprobo" value="' + esc(p['Aprobó']) + '"></label>' +
+    '<label class="check si-filas"><input type="checkbox" name="completaDespues"' + (SI(p['Completar después']) ? ' checked' : '') + '> Se puede cargar hasta 3 días después (agregar registros y completar lo vacío)</label>' +
     pieFormulario('Guardar'),
     function (m) {
       var f = m.querySelector('form');
-      var ver = function () { m.querySelector('.si-por-item').hidden = f.forma.value !== 'por_item'; };
+      var ver = function () { m.querySelector('.si-por-item').hidden = f.forma.value !== 'por_item'; m.querySelector('.si-filas').hidden = f.forma.value !== 'filas'; };
       f.forma.onchange = ver; ver();
       f.onsubmit = function (ev) {
         ev.preventDefault();
         enviarConfig('adminGuardarPlanilla', {
           id: nuevo ? '' : p['ID'], codigo: f.codigo.value, nombre: f.nombre.value, sector: f.sector.value, forma: f.forma.value,
           listaBase: f.listaBase.value, etiquetaItem: f.etiquetaItem.value, revision: f.revision.value, fr: f.fr.value, fv: f.fv.value,
-          elaboro: f.elaboro.value, reviso: f.reviso.value, aprobo: f.aprobo.value
+          elaboro: f.elaboro.value, reviso: f.reviso.value, aprobo: f.aprobo.value, completaDespues: f.completaDespues.checked
         }, m, nuevo ? 'Planilla creada ✓. Ahora agregale los campos.' : null);
       };
     });

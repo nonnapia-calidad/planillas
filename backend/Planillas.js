@@ -71,7 +71,8 @@ function contextoPlanilla_(cfg, p, ses) {
   var clave = validarFecha_(p.fecha);
   var esHoy = clave === hoyClave_();
   var reapertura = esHoy ? null : reaperturaDeHoy_(pl, clave);
-  return { pl: pl, op: op, ses: ses, clave: clave, esHoy: esHoy, reapertura: reapertura, abierto: esHoy || !!reapertura };
+  return { pl: pl, op: op, ses: ses, clave: clave, esHoy: esHoy, reapertura: reapertura, abierto: esHoy || !!reapertura,
+    sigueAbierta: sigueAbierta_(cfg, pl) && clave >= sumarDias_(hoyClave_(), -DIAS_COMPLETAR) };
 }
 
 /* ---------- Abrir una planilla en una fecha ---------- */
@@ -101,7 +102,7 @@ function accAbrirPlanilla_(p, ses) {
     f.puedeAnular = puedeAnular_(f, ctx);
     // Lo que quedó vacío y se puede completar después (firmas, lactofermentación): cualquiera identificado, aunque no lo haya cargado.
     f.completables = f.puedeEditar || f.estado === 'Anulado' ? [] : camposFila.filter(function (c) {
-      return f.valores[c.id] === '' && seCompletaDespues_(c, clave) && campoVisible_(c, f.valores);
+      return f.valores[c.id] === '' && seCompletaDespues_(c, ctx) && campoVisible_(c, f.valores);
     }).map(function (c) { return c.id; });
     f.puedeFirmar = f.completables.length > 0; // para las tablets que todavía tengan abierta una versión anterior de la pantalla
     if (camposDet.length) f.detalle = (detalles[f.id] || []).map(lineaParaCliente_);
@@ -159,12 +160,15 @@ function accAbrirPlanilla_(p, ses) {
     campos: todosLosCampos, items: items, filas: filas, calculados: calculados,
     encabezado: encabezado, lista: lista,
     sinCompletar: esHoy ? sinCompletar_(pl, camposFila, clave) : [],
+    // Planilla que se puede cargar también en los días siguientes (ej. Ekomilk): los días anteriores que siguen disponibles
+    sigueAbierta: ctx.sigueAbierta && !abierto,
+    diasAbiertos: esHoy && ctx.sigueAbierta ? diasAbiertos_(pl, clave) : [],
     // R-010: lo que sigue en las piletas (de cualquier día), para el mapa
     enSalmuera: pl.vista === VISTA_MAPA_SALADO ? quesosEnSalmuera_(pl, camposFila, hoyClave_()) : null,
     // Producción general: la leche que entró ese día (sale sola de la R-001 / R-002) y el rendimiento del día
     produccion: pl.id === PLANILLA_PRODUCCION ? resumenDelDia_(cfg, clave, filas) : null,
     corrigeHoras: esAdmin_(ses), // las horas con botón solo las puede escribir un administrador
-    puedeCargar: esHoy || (esAdmin_(ses) && abierto),
+    puedeCargar: puedeCargar_(ctx),
     cerrado: !abierto, reapertura: reapertura, puedeReabrir: !abierto && esAdmin_(ses)
   };
 }
@@ -176,7 +180,7 @@ function accGuardarPlanilla_(p, ses, marcar) {
   var cfg = config_();
   var ctx = contextoPlanilla_(cfg, p, ses);
   var pl = ctx.pl, op = ctx.op, clave = ctx.clave, esHoy = ctx.esHoy, reapertura = ctx.reapertura, abierto = ctx.abierto;
-  var puedeCargar = esHoy || (esAdmin_(ses) && abierto);
+  var puedeCargar = puedeCargar_(ctx);
   // Un día cerrado solo admite completar lo que quedó pendiente (ej. firma del Jefe de planta, lactofermentación).
   var soloCompletar = !(p.encabezado || p.lista || (p.filas || []).some(function (f) { return !f.id || f.anular || f.detalle; }));
   if (!puedeCargar && !soloCompletar) {
@@ -262,7 +266,7 @@ function accGuardarPlanilla_(p, ses, marcar) {
         controlarFirmas_(camposFila, limpio, anteriores ? anteriores.valores : {}, op, ses, nombreFila);
         if (previa) {
           var puede = puedeEditar_(anteriores, ctx);
-          if (!puede && ((det && det.cambia) || !soloCompleta_(camposFila, anteriores, limpio, clave))) {
+          if (!puede && ((det && det.cambia) || !soloCompleta_(camposFila, anteriores, limpio, ctx))) {
             throw errorUsuario_(nombreFila + ': ' + (!abierto ? 'ese día está cerrado.' : 'no podés modificar este registro (lo cargó ' + anteriores.creadoPor + ').'));
           }
           cambios.push({ previa: previa, anteriores: anteriores, limpio: limpio, nombreFila: nombreFila, det: det });
@@ -519,8 +523,35 @@ function controlarFirmas_(campos, limpio, anteriores, op, ses, nombreFila) {
 var DIAS_COMPLETAR = 3; // alcanza para lo que se lee después de un fin de semana
 
 /** Firma posterior: se completa cuando sea. "Completar después" (ej. lactofermentación): hasta DIAS_COMPLETAR días después. */
-function seCompletaDespues_(c, clave) {
-  return c.firmaPosterior || (c.completaDespues && clave >= sumarDias_(hoyClave_(), -DIAS_COMPLETAR));
+function seCompletaDespues_(c, ctx) {
+  return c.firmaPosterior || (c.completaDespues && ctx.clave >= sumarDias_(hoyClave_(), -DIAS_COMPLETAR)) ||
+    (ctx.sigueAbierta && !c.vieneDe && !c.horaBoton);
+}
+
+/** Planilla que se carga también en los días siguientes. Solo registros sueltos: sin datos del día, detalle ni lista. */
+function sigueAbierta_(cfg, pl) {
+  return pl.completaDespues && !pl.vista && !['encabezado', 'detalle', 'lista'].some(function (n) { return camposDe_(cfg, pl.id, n).length; });
+}
+
+/** Días anteriores en los que todavía se puede cargar: [{ fecha, cantidad }], del más nuevo al más viejo. */
+function diasAbiertos_(pl, hoy) {
+  var res = [];
+  for (var n = 1; n <= DIAS_COMPLETAR; n++) {
+    var clave = sumarDias_(hoy, -n);
+    res.push({ fecha: clave, cantidad: contarFecha_(pl.hoja, clave) });
+  }
+  return res;
+}
+
+/** ¿Se pueden agregar registros en esa fecha? */
+function puedeCargar_(ctx) {
+  return ctx.esHoy || ctx.sigueAbierta || (esAdmin_(ctx.ses) && ctx.abierto);
+}
+
+/** Lo que uno mismo cargó hoy en un día anterior que sigue disponible: se puede corregir hasta la medianoche. */
+function loCargoHoy_(f, ctx) {
+  return !!ctx.sigueAbierta && f.creadoPor === ctx.op.nombre &&
+    f.creadoEl.slice(0, 10) === Utilities.formatDate(new Date(), zona_(), 'dd/MM/yyyy');
 }
 
 /** Días anteriores con algo para completar después que sigue vacío: [{ fecha, campo, cantidad }]. */
@@ -540,13 +571,13 @@ function sinCompletar_(pl, camposFila, hoy) {
 }
 
 /** True si lo único que cambia es algo que estaba vacío y se puede completar después. */
-function soloCompleta_(campos, anteriores, limpio, clave) {
+function soloCompleta_(campos, anteriores, limpio, ctx) {
   if (anteriores.estado === 'Anulado') return false;
   var hubo = false;
   var otros = campos.some(function (c) {
     var antes = comparable_(anteriores.valores[c.id]), despues = comparable_(limpio[c.id]);
     if (antes === despues) return false;
-    if (antes === '' && seCompletaDespues_(c, clave)) { hubo = true; return false; }
+    if (antes === '' && seCompletaDespues_(c, ctx)) { hubo = true; return false; }
     return true;
   });
   return hubo && !otros;
@@ -771,10 +802,13 @@ function filaParaCliente_(e, mapa, pl, campos) {
  * Reglas para corregir:
  *  - nada anulado, y nada de un día cerrado (salvo que un administrador lo haya reabierto hoy);
  *  - el administrador, todo lo abierto;
+ *  - lo que uno mismo cargó hoy en un día anterior que sigue disponible (ej. Ekomilk);
  *  - el operario, lo suyo del mismo día; o cualquier fila del día si la planilla es de edición compartida (ej. R-008).
  */
 function puedeEditar_(f, ctx) {
-  if (f.estado === 'Anulado' || !ctx.abierto) return false;
+  if (f.estado === 'Anulado') return false;
+  if (loCargoHoy_(f, ctx)) return true;
+  if (!ctx.abierto) return false;
   if (esAdmin_(ctx.ses)) return true;
   if (!ctx.esHoy) return false;
   return ctx.pl.compartida || f.creadoPor === ctx.op.nombre;
@@ -782,7 +816,9 @@ function puedeEditar_(f, ctx) {
 
 /** Anular un registro libre: quien lo cargó (el mismo día) o un administrador, con el día abierto. */
 function puedeAnular_(f, ctx) {
-  if (ctx.pl.forma === 'por_item' || f.estado === 'Anulado' || !ctx.abierto) return false;
+  if (ctx.pl.forma === 'por_item' || f.estado === 'Anulado') return false;
+  if (loCargoHoy_(f, ctx)) return true;
+  if (!ctx.abierto) return false;
   if (esAdmin_(ctx.ses)) return true;
   return ctx.esHoy && f.creadoPor === ctx.op.nombre;
 }

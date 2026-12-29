@@ -75,6 +75,8 @@ var AYUDA_PREGUNTAS = [
     r: ['En la última columna de la fila, tocá Anular y confirmá. No se borra: queda tachado y dice ANULADO.', 'En Producción de quesos también está abajo del reloj: "✕ Anular esta tina".', 'Solo podés anular lo que cargaste vos, el mismo día.'] },
   { p: '¿Cómo se firma (Verificó, Jefe de planta, Supervisor)?',
     r: ['Firma quien verifica, con su propio nombre y PIN. Si la tablet está con otra persona: menú ☰ → Cambiar de persona.', 'Abrí la planilla (si es de otro día, elegilo en Fecha), tocá ✍ Firmar y después Guardar. Sin guardar, la firma no queda.', 'Se puede firmar aunque el día ya esté cerrado.'] },
+  { p: 'Dice "Fuera de rango: sin justificar"',
+    r: ['El dato se guardó igual, no hay que volver a cargarlo. Si está mal, corregilo o avisale a un administrador.', 'Si hay un motivo, lo pone un responsable: toca Poner motivo, elige la causa y pone su PIN. Queda en amarillo.'] },
   { p: '¿Cómo pongo a más de una persona?',
     r: ['En los POES, tocá el buscador de Responsable de la operación o Realizó, escribí parte del nombre y elegilo. Repetí con cada uno.', 'Para sacar a alguien, tocá la ✕ de su nombre.'] },
   { p: '¿Cómo escribo los números?',

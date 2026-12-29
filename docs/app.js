@@ -358,8 +358,8 @@ function operadorVigente() {
 }
 
 /** Muestra los nombres para tocar el propio; después ejecuta luego(persona). */
-function elegirPersona(titulo, luego) {
-  var personas = E.info.personas || [];
+function elegirPersona(titulo, luego, personas) {
+  personas = personas || E.info.personas || [];
   modal('<h2>' + titulo + '</h2><p>Tocá tu nombre.</p>' +
     '<div class="grilla-personas">' + (personas.map(function (p) {
       return '<button class="boton-persona" data-id="' + esc(p.id) + '">' + esc(p.nombre) + '</button>';
@@ -511,6 +511,7 @@ function pintarPlanilla() {
     mapaPiletasHtml() +
     lecheDelDiaHtml(d.produccion) +
     (hayReloj() ? '<div id="relojes">' + relojesHtml() + '</div>' : '') +
+    (d.motivos ? '<div id="desvios">' + desviosHtml() + '</div>' : '') +
     '<div class="tabla-envoltorio"><table class="tabla-planilla"><thead><tr><th class="col-item">' + esc(esLibre ? 'N°' : pl.etiquetaItem) + '</th>' +
     cols.map(function (c) {
       if (c === 'detalle') return '<th class="col-detalle">' + esc(pl.nombreDetalle) + '</th>';
@@ -903,7 +904,94 @@ function fueraDeRango(c, valores) {
 /** "12 min" debajo de la hora: lo que tardó la etapa; en rojo si está fuera de rango. */
 function minutosHtml(c, fila) {
   var v = fila ? valorParaRango(c, fila.valores) : null;
-  return c.tipo !== 'hora' || v === null ? '' : '<div class="minutos' + (fueraDeRango(c, fila.valores) ? ' fuera' : '') + '">' + v + ' min</div>';
+  return c.tipo !== 'hora' || v === null ? '' : '<div class="minutos' + (fueraDeRango(c, fila.valores) ? (motivoDe(fila, c.id) ? ' justificado' : ' fuera') : '') + '">' + v + ' min</div>';
+}
+
+/* ---------- Desvíos: lo que está fuera de rango y su motivo (lo pone un responsable con su PIN) ---------- */
+
+/** El motivo guardado de un dato fuera de rango, o ''. */
+function motivoDe(fila, campoId) {
+  return (fila && fila.desvios || []).filter(function (d) { return d.campo === campoId; }).map(function (d) { return d.motivo; })[0] || '';
+}
+
+/** "Tina 3 · Sardo" (los dos primeros datos de la fila). */
+function nombreDeFila(f) {
+  return camposDe('fila').slice(0, 2).map(function (c, i) { return (i ? '' : 'Tina ') + f.valores[c.id]; }).join(' · ');
+}
+
+function desviosHtml() {
+  var lista = [];
+  E.planilla.filas.forEach(function (f) { (f.desvios || []).forEach(function (d) { lista.push({ f: f, d: d }); }); });
+  if (!lista.length) return '';
+  var sin = lista.filter(function (x) { return !x.d.motivo; }).length;
+  return '<div class="desvios"><h3>Fuera de rango' + (sin ? ' <span class="sin-justificar">' + sin + ' sin justificar</span>' : '') + '</h3>' + lista.map(function (x) {
+    return '<div class="desvio' + (x.d.motivo ? ' justificado' : '') + '"><div><b>' + esc(nombreDeFila(x.f)) + '</b><br>' + esc(x.d.texto) + '<br>' +
+      (x.d.motivo ? 'Motivo: <b>' + esc(x.d.motivo) + '</b> <span class="chico">(' + esc(x.d.por) + ', ' + esc(x.d.el) + ')</span>' : '<b class="sin-justificar">Sin justificar</b>') + '</div>' +
+      '<button class="boton secundario" data-accion="poner-motivo" data-id="' + esc(x.f.id) + '" data-campo="' + esc(x.d.campo) + '">' + (x.d.motivo ? 'Cambiar motivo' : 'Poner motivo') + '</button></div>';
+  }).join('') + '</div>';
+}
+
+/** Vuelve a mostrar los desvíos y sus colores, sin tocar lo que esté escrito sin guardar. */
+function pintarDesvios() {
+  var caja = document.getElementById('desvios');
+  if (!caja) return;
+  caja.innerHTML = desviosHtml();
+  E.planilla.filas.forEach(function (f) {
+    var tr = $app.querySelector('tr[data-id="' + f.id + '"]');
+    if (!tr) return;
+    (f.desvios || []).forEach(function (d) {
+      var el = tr.querySelector('[data-campo="' + d.campo + '"]'), min = el && el.closest('td').querySelector('.minutos');
+      if (min) min.outerHTML = minutosHtml(campoPorId(d.campo), f);
+      else if (el) validarControl(el);
+    });
+  });
+  pintarRelojes();
+}
+
+/** Motivo de la lista (o escrito) y después el responsable pone su PIN. No cambia quién está cargando en la tablet. */
+function ponerMotivo(b) {
+  var d = E.planilla, m0 = d.motivos, id = b.getAttribute('data-id'), campo = b.getAttribute('data-campo');
+  var fila = d.filas.filter(function (f) { return f.id === id; })[0], desvio = fila.desvios.filter(function (x) { return x.campo === campo; })[0];
+  if (!m0.sinPin && !m0.personas.length) {
+    mensajeModal('Todavía no hay responsables', 'Un administrador tiene que marcar quién puede justificar desvíos: Administración → Personas → Editar.');
+    return;
+  }
+  var mandar = function (motivo, quien) {
+    return api('ponerMotivo', { planillaId: d.planilla.id, fecha: d.fecha, id: id, campo: campo, motivo: motivo, usuarioId: quien ? quien.id : '', pin: quien ? quien.pin : '' }).then(function (r) {
+      cerrarModal();
+      if (E.planilla !== d) return;
+      fila.desvios = r.desvios;
+      pintarDesvios();
+      aviso('Motivo guardado ✓', 'ok');
+    });
+  };
+  modal('<h2>¿Por qué quedó fuera de rango?</h2><p>' + esc(nombreDeFila(fila)) + '<br><b>' + esc(desvio.texto) + '</b></p><form class="formulario">' +
+    '<div class="causas">' + m0.causas.map(function (c) { return '<label class="check"><input type="radio" name="causa" value="' + esc(c) + '"' + (c === desvio.motivo ? ' checked' : '') + '> ' + esc(c) + '</label>'; }).join('') + '</div>' +
+    (m0.libre ? '<label>' + (m0.causas.length ? 'U otro motivo' : 'Motivo') + '<input name="otro" maxlength="200" autocomplete="off" value="' + esc(m0.causas.indexOf(desvio.motivo) < 0 ? desvio.motivo : '') + '"></label>' :
+      m0.causas.length ? '' : '<p>La lista "Causas de variación" está vacía. La carga un administrador en Listas.</p>') +
+    pieFormulario(m0.sinPin ? 'Guardar motivo' : 'Seguir'), function (m) {
+    var f = m.querySelector('form'), error = m.querySelector('.form-error'), boton = f.querySelector('[type="submit"]');
+    // una cosa o la otra
+    if (f.otro) f.otro.oninput = function () { if (f.otro.value.trim()) f.querySelectorAll('[name="causa"]').forEach(function (r) { r.checked = false; }); };
+    f.onchange = function (ev) { if (ev.target.name === 'causa' && f.otro) f.otro.value = ''; };
+    f.onsubmit = function (ev) {
+      ev.preventDefault();
+      var elegida = f.querySelector('[name="causa"]:checked');
+      var motivo = elegida ? elegida.value : f.otro ? f.otro.value.trim() : '';
+      if (motivo.length < 3) { error.textContent = m0.libre ? 'Elegí o escribí el motivo.' : 'Elegí un motivo.'; return; }
+      if (m0.sinPin) {
+        boton.disabled = true; error.textContent = '';
+        mandar(motivo).catch(function (err) {
+          if (err.codigo === 'SESION' || err.codigo === 'DENEGADO') { cerrarModal(); return manejarError(err); }
+          boton.disabled = false; error.textContent = err.message;
+        });
+        return;
+      }
+      elegirPersona('¿Quién justifica?', function (persona) {
+        tecladoPin(persona.nombre, 'Poné tu PIN para guardar el motivo', function (pin) { return mandar(motivo, { id: persona.id, pin: pin }); });
+      }, m0.personas);
+    };
+  });
 }
 
 /** Hora que no se escribe: se marca con un botón y la pone el servidor. Una vez marcada solo la corrige un administrador. */
@@ -950,14 +1038,14 @@ function marcarHora(b) {
         // hay cosas escritas sin guardar: se actualiza solo esta hora, sin perderlas
         var fila = d.filas.filter(function (f) { return f.id === id; })[0];
         if (nueva && String(tr.getAttribute('data-marca')) === String(r.marcada.marcaAnterior)) { tr.setAttribute('data-marca', nueva.marca); fila.marca = nueva.marca; }
-        fila.valores[c.id] = r.marcada.hora;
+        fila.valores[c.id] = r.marcada.hora; fila.desvios = nueva ? nueva.desvios : [];
         td.innerHTML = controlHora(c, r.marcada.hora, fila, false);
-        pintarRelojes();
+        pintarDesvios(); pintarRelojes();
       } else {
         // tina nueva recién guardada; lo demás que esté sin guardar queda como estaba
         d.filas.push(nueva); d.encabezado = r.encabezado; E.numNuevas = Math.max(0, (E.numNuevas || 0) - 1);
         cambiarPorGuardada(tr, nueva);
-        pintarRelojes();
+        pintarDesvios(); pintarRelojes();
       }
       aviso(c.etiqueta + ': ' + r.marcada.hora + ' ✓', 'ok');
       mostrarAlertas(r);
@@ -1057,10 +1145,7 @@ function estadoTina(fila) {
 
 function relojesHtml() {
   var d = E.planilla, vivas = d.filas.filter(function (f) { return f.estado !== 'Anulado'; });
-  var nombre = function (f) {
-    var campos = camposDe('fila').slice(0, 2);
-    return campos.map(function (c, i) { return (i ? '' : 'Tina ') + f.valores[c.id]; }).join(' · ');
-  };
+  var nombre = nombreDeFila;
   var hoy = d.fecha === d.hoy, corriendo = [], listas = [], sin = [];
   E.relojMinuto = Math.floor(minutosAhora());
   vivas.forEach(function (f) {
@@ -1115,7 +1200,7 @@ function relojHtml(f, t, nombre, puede) {
     botones +
     '<ol class="reloj-etapas">' + t.etapas.map(function (e, i) {
       var c = campoPorId(e.id), mal = e.hora !== null && c && fueraDeRango(c, f.valores), min = e.hora !== null && c ? valorParaRango(c, f.valores) : null;
-      return '<li class="' + (e.hora !== null ? 'hecha' : i === t.proxima ? 'sigue' : '') + '"><span>' + esc(e.nombre) + '</span><span' + (mal ? ' class="mal"' : '') + '>' +
+      return '<li class="' + (e.hora !== null ? 'hecha' : i === t.proxima ? 'sigue' : '') + '"><span>' + esc(e.nombre) + '</span><span' + (mal ? ' class="mal' + (motivoDe(f, e.id) ? ' justificado' : '') + '"' : '') + '>' +
         (e.hora !== null ? esc(f.valores[e.id]) + (min !== null ? ' (' + min + ' min)' : '') : e.salteada ? (e.opcional ? 'no llevó' : 'sin marcar') : e.ideal + ' min') + '</span></li>';
     }).join('') + '</ol>' + botonAnularTina(f, nombre) + '</div>';
 }
@@ -1192,7 +1277,8 @@ function marcarEtapa(b) {
         if (String(tr.getAttribute('data-marca')) === String(r.marcada.marcaAnterior)) { tr.setAttribute('data-marca', nueva.marca); fila.marca = nueva.marca; }
         var celda = tr.querySelector('[data-campo="' + etapa + '"]');
         if (celda) celda.closest('td').innerHTML = d.corrigeHoras ? control(c, r.marcada.hora, false) : controlHora(c, r.marcada.hora, fila, false);
-        pintarRelojes();
+        fila.desvios = nueva.desvios;
+        pintarDesvios(); pintarRelojes();
       }
       aviso(c.etiqueta + ': ' + r.marcada.hora + ' ✓', 'ok');
       mostrarAlertas(r);
@@ -1595,7 +1681,7 @@ function campoPorId(id) {
 function validarControl(el) {
   var c = campoPorId(el.getAttribute('data-campo'));
   if (!c) return;
-  el.classList.remove('invalido', 'fuera-rango', 'avisa');
+  el.classList.remove('invalido', 'fuera-rango', 'avisa', 'justificado');
   el.removeAttribute('title');
   if (el.hasAttribute('data-combo') && !c.libre && !el.disabled && el.value.trim() && !opcionIgual(c, el.value)) {
     el.classList.add('invalido'); el.title = 'Elegí uno de la lista';
@@ -1606,6 +1692,8 @@ function validarControl(el) {
     else if (!n.vacio && ((c.min !== null && n.valor < c.min) || (c.max !== null && n.valor > c.max))) {
       el.classList.add('fuera-rango');
       if (c.avisaRango) el.classList.add('avisa');
+      var tr = el.closest('tr[data-id]'), fila = tr && E.planilla.motivos && E.planilla.filas.filter(function (f) { return f.id === tr.getAttribute('data-id'); })[0];
+      if (fila && fila.valores[c.id] === n.valor && motivoDe(fila, c.id)) el.classList.add('justificado');
       el.title = 'Fuera del rango esperado (' + (c.min !== null ? 'mín. ' + mostrarNumero(c.min) : '') +
         (c.min !== null && c.max !== null ? ' – ' : '') + (c.max !== null ? 'máx. ' + mostrarNumero(c.max) : '') + ')';
     }
@@ -2149,6 +2237,13 @@ function cuerposPorDia(r) {
           return '<td>' + (c !== 'detalle' && c.suma ? esc(mostrarNumero(totales[c.id] || 0)) : '') + '</td>';
         }).join('') + '<td></td></tr></tfoot>' : '') + '</table>'
       : '<p class="chico">Sin registros.</p>';
+    var desvios = [];
+    dia.filas.forEach(function (f, i) {
+      (f.desvios || []).forEach(function (x) {
+        desvios.push('<tr><td>' + (i + 1) + '</td><td>' + esc(x.texto) + '</td><td>' + (x.motivo ? esc(x.motivo) + ' <small>(' + esc(x.por) + ', ' + esc(x.el) + ')</small>' : '<b class="sin-justificar">Sin justificar</b>') + '</td></tr>');
+      });
+    });
+    if (desvios.length) tabla += '<div class="imp-subtitulo">Fuera de rango</div><table class="imp-tabla"><thead><tr><th>N°</th><th>Etapa o medición</th><th>Motivo</th></tr></thead><tbody>' + desvios.join('') + '</tbody></table>';
     // Impresión como ficha (ej. CA-001): cada registro en un bloque, el detalle con columna "Firma" y líneas de firma al pie
     if (pl.ficha) {
       tabla = dia.filas.filter(function (f) { return f.estado !== 'Anulado'; }).map(function (f) {
@@ -2255,7 +2350,7 @@ function pintarAdmin(pestana) {
       '<button class="boton principal" data-accion="persona-nueva">+ Nueva persona</button>' +
       '<div class="tabla-envoltorio"><table class="tabla-admin"><thead><tr><th>Nombre</th><th>Rol</th><th>Sectores</th><th>Email</th><th>PIN</th><th>Estado</th><th></th></tr></thead><tbody>' +
       a.usuarios.map(function (u) {
-        return '<tr class="' + (u.activo ? '' : 'inactivo') + '"><td>' + esc(u.nombre) + '</td><td>' + esc(u.rol) + '</td>' +
+        return '<tr class="' + (u.activo ? '' : 'inactivo') + '"><td>' + esc(u.nombre) + '</td><td>' + esc(u.rol) + (u.justifica ? '<br><small>Justifica desvíos</small>' : '') + '</td>' +
           '<td>' + esc((u.sectores || ['Todos']).join(', ')) + '</td><td>' + esc(u.email) + '</td>' +
           '<td>' + (u.tienePin ? '✓' : '—') + '</td><td>' + (u.activo ? 'Activo' : 'De baja') + '</td><td class="acciones">' +
           '<button class="boton chico-b" data-accion="persona-editar" data-id="' + esc(u.id) + '">Editar</button>' +
@@ -2449,6 +2544,7 @@ function formularioPersona(u) {
     casillasSectores('Sectores donde trabaja <span class="chico">(en las tablets de esos sectores aparece para cargar y como responsable)</span>', '<b>Todos</b> (ej. jefe de planta)', elegidos) +
     '<label>Rol<select name="rol"><option' + (u.rol === 'Operario' ? ' selected' : '') + '>Operario</option>' +
     '<option' + (u.rol === 'Administrador' ? ' selected' : '') + '>Administrador</option></select></label>' +
+    '<label class="check"><input type="checkbox" name="justifica"' + (u.justifica ? ' checked' : '') + '> Puede justificar desvíos: pone, con su PIN, el motivo de lo que quedó fuera de rango (los administradores siempre pueden)</label>' +
     '<label>Email de Google <span class="chico">(obligatorio para administradores: con ese email entra a administrar y recibe las alertas)</span>' +
     '<input name="email" type="email" value="' + esc(u.email) + '" autocomplete="off"></label>' +
     (nuevo ? '<label>PIN inicial (4 a 6 números) <span class="chico">(se lo das en persona; después lo puede cambiar)</span>' +
@@ -2462,7 +2558,7 @@ function formularioPersona(u) {
         ev.preventDefault();
         var sect = sectoresElegidos();
         if (!sect.length) { m.querySelector('.form-error').textContent = 'Elegí al menos un sector, o "Todos".'; return; }
-        var datos = { id: nuevo ? '' : u.id, nombre: f.nombre.value, rol: f.rol.value, email: f.email.value, sectores: sect };
+        var datos = { id: nuevo ? '' : u.id, nombre: f.nombre.value, rol: f.rol.value, email: f.email.value, sectores: sect, justifica: f.justifica.checked };
         if (nuevo) {
           if (f.pin.value !== f.pin2.value) { m.querySelector('.form-error').textContent = 'Los dos PIN no coinciden.'; return; }
           datos.pin = f.pin.value;
@@ -2958,6 +3054,7 @@ var ACCIONES = {
   'ver-foto': verFoto,
   'quitar-foto': function (b) { ponerFoto(b.closest('.foto'), ''); },
   'marcar-hora': marcarHora,
+  'poner-motivo': ponerMotivo,
   'reloj-arrancar': arrancarTina,
   'reloj-marcar': marcarEtapa,
   'er-agregar': function () { leerEditorReloj(); E.er.etapas.push({ id: '', nombre: '', ideal: '', min: '', max: '', opcional: false }); pintarAdmin('reloj'); enfocarUltimaEtapa(); },

@@ -326,6 +326,14 @@ function cuerposDelDia_(r) {
           return '<tr>' + cLis.map(function (c) { return '<td>' + escHtml_(valorParaPapel_(c, l[c.id])) + '</td>'; }).join('') + '</tr>';
         }).join('') + '</tbody></table>'
       : '';
+    // fuera de rango (R-008): cada desvío con su motivo, o "Sin justificar"
+    var desvios = [];
+    dia.filas.forEach(function (f, i) {
+      f.desvios.forEach(function (d) {
+        desvios.push('<tr><td>' + (i + 1) + '</td><td>' + escHtml_(d.texto) + '</td><td>' + (d.motivo ? escHtml_(d.motivo) + ' <span class="gen">(' + escHtml_(d.por) + ', ' + escHtml_(d.el) + ')</span>' : '<b style="color:#C62828">Sin justificar</b>') + '</td></tr>');
+      });
+    });
+    if (desvios.length) cuerpo += '<div class="sub">Fuera de rango</div><table class="t"><thead><tr><th>N°</th><th>Etapa o medición</th><th>Motivo</th></tr></thead><tbody>' + desvios.join('') + '</tbody></table>';
     resultado[dia.fecha] = lechePdf_(dia.produccion) + datosDia(encArriba, dia.encabezado) + lista + cuerpo + datosDia(encAbajo, dia.encabezado);
   });
   return resultado;

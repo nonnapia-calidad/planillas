@@ -19,7 +19,7 @@ var CABECERAS = {
     'Suma total', 'Mínimo', 'Máximo', 'Decimales', 'Alerta si', 'Valor inicial', 'Nivel', 'Orden', 'Activo',
     'Mostrar si', 'Firma posterior', 'Viene de', 'Sección', 'Varios', 'Hora con botón', 'Avisar fuera de rango', 'Medir desde', 'Completar después'],
   Listas: ['Lista', 'ID', 'Nombre', 'Activo', 'Orden'],
-  Usuarios: ['ID', 'Nombre', 'Rol', 'Email', 'Activo', 'PIN (protegido)', 'Creado el', 'Modificado el', 'Sectores'],
+  Usuarios: ['ID', 'Nombre', 'Rol', 'Email', 'Activo', 'PIN (protegido)', 'Creado el', 'Modificado el', 'Sectores', 'Justifica desvíos'],
   Dispositivos: ['Email', 'Sector', 'Descripción', 'Activo', 'Creado el'],
   Historial: ['Fecha y hora', 'Usuario', 'Planilla', 'ID registro', 'Campo', 'Valor anterior', 'Valor nuevo', 'Motivo'],
   Reaperturas: ['ID planilla', 'Planilla', 'Fecha', 'Reabierto por', 'Reabierto el', 'Motivo']
@@ -232,7 +232,8 @@ function usuarios_() {
     return {
       id: texto_(u['ID']), nombre: texto_(u['Nombre']), rol: texto_(u['Rol']) || 'Operario',
       email: texto_(u['Email']).toLowerCase(), activo: esSi_(u['Activo']),
-      tienePin: !!texto_(u['PIN (protegido)']), sectores: sectoresDe_(u['Sectores'])
+      tienePin: !!texto_(u['PIN (protegido)']), sectores: sectoresDe_(u['Sectores']),
+      justifica: esSi_(u['Justifica desvíos']) || texto_(u['Rol']) === 'Administrador' // puede poner el motivo de algo fuera de rango
     };
   }).filter(function (u) { return u.id; });
   cache.put('usuarios', JSON.stringify(lista), AJUSTES.MINUTOS_CACHE_CONFIG * 60);

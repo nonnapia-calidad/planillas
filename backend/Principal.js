@@ -13,6 +13,7 @@ var ACCIONES = {
   abrirPlanilla: { fn: function (p, s) { return accAbrirPlanilla_(p, s); } },
   guardarPlanilla: { fn: function (p, s) { return accGuardarPlanilla_(p, s); } },
   marcarHora: { fn: function (p, s) { return accMarcarHora_(p, s); } },
+  ponerMotivo: { fn: function (p, s) { return accPonerMotivo_(p, s); } },
   // Fotos de los registros (ej. Ekomilk)
   subirFoto: { fn: function (p, s) { return accSubirFoto_(p, s); } },
   verFoto: { fn: function (p, s) { return accVerFoto_(p, s); } },

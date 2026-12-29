@@ -58,6 +58,7 @@ function accAdminConfig_() {
   cfg.campos.forEach(function (c) {
     if (c.tipo === 'lista' && c.lista && c.lista.indexOf(',') < 0 && !cfg.listas[c.lista]) cfg.listas[c.lista] = [];
   });
+  if (!cfg.listas[LISTA_CAUSAS]) cfg.listas[LISTA_CAUSAS] = []; // para poder cargarla desde Listas
   var crudo = function (hoja) {
     return leerTabla_(hoja).map(function (o) {
       var r = {};
@@ -303,6 +304,7 @@ function accAdminOrdenarCampos_(p) {
 function accAdminRenombrarLista_(p) {
   var viejo = texto_(p.lista), nuevo = texto_(p.nombre).replace(/\s+/g, ' ');
   if (!nuevo) throw errorUsuario_('Escribí el nombre de la lista.');
+  if (viejo === LISTA_CAUSAS && nuevo !== viejo) throw errorUsuario_('Esta lista la usa la app para los motivos de los desvíos: no se le puede cambiar el nombre.');
   if (nuevo.indexOf(',') >= 0) throw errorUsuario_('El nombre de la lista no puede tener comas.');
   if (nuevo.length > 60) throw errorUsuario_('El nombre de la lista es muy largo.');
   if (listaFija_(viejo)) throw errorUsuario_('La lista "' + viejo + '" la usa la app por dentro: no se le puede cambiar el nombre.');

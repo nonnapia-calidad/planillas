@@ -34,8 +34,10 @@ function datosImpresion_(cfg, pl, desde, hasta) {
     if (l.estado !== 'Anulado') (detalles[l.padre] = detalles[l.padre] || []).push(l.valores);
   });
 
+  var motivos = llevaMotivos_(pl) ? leerMotivos_(pl.id, desde, hasta) : null;
   leerEntre_(pl.hoja, desde, hasta, pl, camposFila).forEach(function (f) {
     dia(f.clave).filas.push({
+      desvios: motivos ? desviosDe_(camposFila, f, motivos) : [],
       item: f.item, valores: f.valores, estado: f.estado, detalle: detalles[f.id] || [],
       creadoPor: f.creadoPor, creadoEl: f.creadoEl, modificadoPor: f.modificadoPor, modificadoEl: f.modificadoEl
     });

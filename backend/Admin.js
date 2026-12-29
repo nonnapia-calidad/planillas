@@ -44,6 +44,7 @@ function accAdminGuardarUsuario_(p, ses) {
     sh.getRange(fila._fila, mc.mapa['Rol'] + 1).setValue(rol);
     sh.getRange(fila._fila, mc.mapa['Email'] + 1).setValue(email);
     if (!sinSectores) sh.getRange(fila._fila, mc.mapa['Sectores'] + 1).setValue(sectores);
+    if (p.justifica !== undefined) sh.getRange(fila._fila, mc.mapa['Justifica desvíos'] + 1).setValue(p.justifica ? 'SÍ' : 'NO');
     sh.getRange(fila._fila, mc.mapa['Modificado el'] + 1).setValue(ahora);
     if (nombreViejo !== nombre) renombrarResponsable_(nombreViejo, nombre);
   } else {
@@ -57,6 +58,7 @@ function accAdminGuardarUsuario_(p, ses) {
     nuevo[mc.mapa['PIN (protegido)']] = p.pin ? protegerPin_(p.pin) : '';
     nuevo[mc.mapa['Creado el']] = ahora;
     nuevo[mc.mapa['Sectores']] = sectores || 'Todos';
+    nuevo[mc.mapa['Justifica desvíos']] = p.justifica ? 'SÍ' : 'NO';
     sh.appendRow(nuevo);
     asegurarResponsable_(nombre);
   }

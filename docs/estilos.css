@@ -469,3 +469,16 @@ tr.anulada > th, tr.anulada > td:not(.col-estado) { color: var(--gris); text-dec
 .tabla-reloj .er-num { min-width: 80px; }
 .tabla-reloj input[type="checkbox"] { width: 28px; height: 28px; }
 .er-total { font-size: 1.15rem; }
+
+/* Desvíos: fuera de rango, con o sin motivo */
+.desvios { margin: 14px 0; }
+.desvio { display: flex; justify-content: space-between; align-items: center; gap: 12px; border-left: 6px solid var(--rojo); background: var(--rojo-claro); border-radius: 8px; padding: 10px 14px; margin-top: 8px; }
+.desvio.justificado { border-left-color: #E0A100; background: #FFF4D6; }
+.desvio .boton { flex: none; }
+.sin-justificar { color: var(--rojo); }
+.minutos.justificado { font-weight: 700; background: #FFE39A; color: var(--negro); border-radius: 6px; padding: 2px 6px; display: inline-block; }
+.ctl.fuera-rango.justificado { background: #FFF4D6; border-color: #E0A100; color: var(--negro); }
+.reloj-etapas .mal.justificado { color: #8A5A00; }
+.causas { max-height: 40vh; overflow-y: auto; }
+.causas input[type="radio"] { width: 26px; height: 26px; flex: none; }
+@media (max-width: 600px) { .desvio { flex-direction: column; align-items: stretch; } }

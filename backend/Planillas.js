@@ -96,8 +96,10 @@ function accAbrirPlanilla_(p, ses) {
 
   var sh = hojaRegistros_(pl.hoja, etiquetasDe_(pl, camposFila));
   var mc = mapaColumnas_(sh);
+  var motivos = llevaMotivos_(pl) ? leerMotivos_(pl.id, clave, clave) : null;
   var filas = filasDeFecha_(sh, mc.mapa, clave).map(function (e) {
     var f = filaParaCliente_(e, mc.mapa, pl, camposFila);
+    if (motivos) f.desvios = desviosDe_(camposFila, f, motivos);
     f.puedeEditar = puedeEditar_(f, ctx);
     f.puedeAnular = puedeAnular_(f, ctx);
     // Lo que quedó vacío y se puede completar después (firmas, lactofermentación): cualquiera identificado, aunque no lo haya cargado.
@@ -169,6 +171,7 @@ function accAbrirPlanilla_(p, ses) {
     // Producción general: la leche que entró ese día (sale sola de la R-001 / R-002) y el rendimiento del día
     produccion: pl.id === PLANILLA_PRODUCCION ? resumenDelDia_(cfg, clave, filas) : null,
     reloj: pl.id === PLANILLA_RELOJ ? cfg.reloj : [], ahora: Utilities.formatDate(new Date(), zona_(), 'HH:mm:ss'), // reloj de tina: cuenta con la hora del servidor
+    motivos: datosMotivos_(cfg, pl, ses), // fuera de rango: quién puede poner el motivo y las causas para elegir
     corrigeHoras: esAdmin_(ses), // las horas con botón solo las puede escribir un administrador
     puedeCargar: puedeCargar_(ctx),
     cerrado: !abierto, reapertura: reapertura, puedeReabrir: !abierto && esAdmin_(ses)

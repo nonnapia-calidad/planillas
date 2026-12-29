@@ -349,6 +349,15 @@ tr.anulada > th, tr.anulada > td:not(.col-estado) { color: var(--gris); text-dec
 .etiqueta-persona button { min-width: 40px; min-height: 40px; border: 0; background: none; font-size: 1.1rem; cursor: pointer; }
 .varios[data-fijo] .etiqueta-persona { padding-right: 10px; }
 
+/* Lista donde se puede escribir */
+.lista-se-escribe { display: flex; align-items: center; gap: 10px; margin: 4px 0 14px; }
+.lista-se-escribe input { width: 28px; height: 28px; flex: none; }
+.combo { display: block; min-width: 180px; }
+.combo .opciones-varios { display: block; margin-top: 4px; }
+.combo [hidden] { display: none; }
+.det-linea .combo { flex: 3 1 220px; min-width: 0; }
+.det-linea .combo .ctl { width: 100%; }
+
 /* Producción semanal */
 .semanal { width: 100%; table-layout: fixed; border-collapse: collapse; }
 .semanal h4 { margin: 18px 0 6px; }

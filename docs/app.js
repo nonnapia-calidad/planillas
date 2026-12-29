@@ -264,7 +264,7 @@ function ayudaDeCampo(c, campos) {
   var que = {
     numero: 'un número', hora: 'la hora', fecha: 'la fecha', foto: 'una foto', si_no: 'tocá Sí o No',
     cumple: 'tocá Cumple o No cumple', neg_pos: 'tocá Negativo o Positivo',
-    lista: c.varios ? 'elegí a una o más personas' : c.fijas ? 'elegí ' + c.opciones.join(' / ') : 'elegí de la lista'
+    lista: c.varios ? 'elegí a una o más personas' : c.libre ? 'escribilo, o elegilo de los que aparecen' : c.fijas ? 'elegí ' + c.opciones.join(' / ') : 'elegí de la lista'
   }[c.tipo] || 'escribilo';
   var notas = [];
   var otros = c.grupo ? campos.filter(function (o) { return o.grupo === c.grupo && o.id !== c.id; }).map(function (o) { return o.etiqueta; }) : [];
@@ -530,6 +530,7 @@ function pintarPlanilla() {
     '</section>';
 
   var sec = $app.querySelector('.planilla');
+  conectarCombos(sec);
   sec.addEventListener('input', alCambiarControl);
   sec.addEventListener('change', alCambiarControl);
   sec.addEventListener('focusin', function (ev) {
@@ -540,7 +541,7 @@ function pintarPlanilla() {
     if (lista && !caja.contains(ev.relatedTarget)) lista.hidden = true;
   });
   sec.addEventListener('mousedown', function (ev) { // que tocar la lista (o moverla) no la cierre
-    if (ev.target.closest('.opciones-varios')) ev.preventDefault();
+    if (ev.target.closest('.varios .opciones-varios')) ev.preventDefault();
   });
   sec.addEventListener('keydown', function (ev) { // Enter elige si quedó un solo nombre
     if (ev.key !== 'Enter' || !ev.target.classList.contains('buscar')) return;
@@ -761,22 +762,18 @@ function tocarLugar(b) {
   if (!E.planilla.puedeCargar) { aviso('Hoy no se puede cargar en esta planilla.', 'error'); return; }
   var cQueso = campoPorId('queso'), cResp = campoPorId('responsable');
   modal('<h2>Entra a salmuera</h2><p class="modal-texto">' + esc(donde) + '</p><form class="formulario">' +
-    '<label>' + esc(cQueso.etiqueta) + quesoHtml(cQueso) + '</label>' +
+    '<label>' + esc(cQueso.etiqueta) + '<span class="combo"><input class="ctl" name="queso" data-campo="queso" data-combo required autocomplete="off" placeholder="Escribí o elegí"><span class="opciones-varios" hidden></span></span></label>' +
     '<label>Fecha de salida de salmuera<input type="date" name="salida" required min="' + esc(E.planilla.hoy) + '"></label>' +
     '<label>Responsable<select name="responsable" required><option value="">—</option>' + cResp.opciones.map(function (o) {
       return '<option' + (o === valorInicial(cResp) ? ' selected' : '') + '>' + esc(o) + '</option>'; }).join('') + '</select></label>' +
     pieFormulario('Guardar'),
     function (m) {
       var f = m.querySelector('form');
-      if (f.otroQueso) f.queso.onchange = function () {
-        f.otroQueso.hidden = f.queso.value !== OTRO_QUESO;
-        f.otroQueso.required = !f.otroQueso.hidden;
-        if (!f.otroQueso.hidden) f.otroQueso.focus();
-      };
+      conectarCombos(f);
       f.onsubmit = function (ev) {
         ev.preventDefault();
-        var queso = (f.queso.value === OTRO_QUESO ? f.otroQueso : f.queso).value.trim();
-        if (!queso) { m.querySelector('.form-error').textContent = 'Escribí el queso.'; return; }
+        var c = campoCombo(f.queso), queso = opcionIgual(c, f.queso.value) || f.queso.value.trim();
+        if (!queso || (!c.libre && !opcionIgual(c, queso))) { m.querySelector('.form-error').textContent = queso ? 'Ese queso no está en la lista: elegí uno.' : 'Falta el queso.'; return; }
         var boton = f.querySelector('[type="submit"]');
         boton.disabled = true; boton.textContent = 'Guardando…';
         var valores = { pileta: pileta, casillero: cas, lugar: lugar, queso: queso, salida: f.salida.value, responsable: f.responsable.value };
@@ -786,16 +783,6 @@ function tocarLugar(b) {
         });
       };
     });
-}
-
-/** Campo de lista: solo se elige. Campo de texto: se elige un tipo de queso o, con "Otro", se escribe. */
-var OTRO_QUESO = '*otro*';
-function quesoHtml(c) {
-  var libre = c.tipo !== 'lista', opciones = libre ? E.planilla.quesosSugeridos || [] : c.opciones;
-  if (libre && !opciones.length) return '<input name="queso" required autocomplete="off">';
-  return '<select name="queso" required><option value="">—</option>' + opciones.map(function (o) { return '<option>' + esc(o) + '</option>'; }).join('') +
-    (libre ? '<option value="' + OTRO_QUESO + '">✏ Otro (escribir)</option></select><input name="otroQueso" autocomplete="off" placeholder="Escribí el queso" aria-label="Escribí el queso" hidden>' : '</select>') +
-    (opciones.length ? '' : '<span class="chico">La lista está vacía. Avisale a un administrador: se carga en ⚙ Administración → Listas.</span>');
 }
 
 function lugarOcupado(q, donde) {
@@ -1026,6 +1013,10 @@ function control(c, valor, deshabilitado, esInicial) {
     case 'lista':
       if (c.varios) return variosHtml(c, valor, deshabilitado, esInicial);
       if (c.fijas && c.opciones.length && c.opciones.length <= 4 && c.opciones.join('').length <= 48) return segmentadoHtml(c, valor, dis, esInicial);
+      if (esCombo(c)) {
+        return '<div class="combo"><input' + base + ' data-combo autocomplete="off" value="' + esc(valor) + '" aria-label="' + esc(c.etiqueta) + '"' +
+          (deshabilitado ? '' : ' placeholder="Escribí o elegí"') + '><div class="opciones-varios" hidden></div></div>';
+      }
       return '<select' + base + ' aria-label="' + esc(c.etiqueta) + '"><option value="">—</option>' + c.opciones.map(function (o) {
         return '<option' + (String(o) === String(valor) ? ' selected' : '') + '>' + esc(o) + '</option>';
       }).join('') + '</select>';
@@ -1042,6 +1033,75 @@ function control(c, valor, deshabilitado, esInicial) {
     default:
       return '<input' + base + ' value="' + esc(valor) + '">';
   }
+}
+
+/* ---------- Listas donde se escribe: al escribir quedan a la vista las opciones que coinciden ---------- */
+
+var LISTA_CORTA = 8; // si solo se puede elegir y son pocas, alcanza con el desplegable
+/** c.libre: se puede escribir algo que no está en la lista. Si no, lo escrito solo sirve para buscar. */
+function esCombo(c) { return c.tipo === 'lista' && !c.varios && (c.libre || (!c.fijas && c.opciones.length > LISTA_CORTA)); }
+
+/** La opción que es igual a lo escrito, sin mirar mayúsculas ni acentos. */
+function opcionIgual(c, texto) {
+  var t = paraBuscar(texto).replace(/\s+/g, ' ');
+  return c.opciones.filter(function (o) { return paraBuscar(o).replace(/\s+/g, ' ') === t; })[0];
+}
+
+/** ¿El nombre tiene todo lo escrito, en cualquier orden? ("per ju" → Juan Pérez) */
+function coincide(nombre, escrito) {
+  var palabras = paraBuscar(nombre).split(/\s+/);
+  return paraBuscar(escrito).split(/\s+/).every(function (p) { return palabras.some(function (x) { return x.indexOf(p) === 0; }); });
+}
+
+/** Hace andar los casilleros de lista de una parte de la pantalla (la planilla o una ventana). */
+function conectarCombos(zona) {
+  var esDe = function (ev) { return ev.target.hasAttribute('data-combo'); };
+  zona.addEventListener('focusin', function (ev) { if (esDe(ev)) { ev.target.select(); abrirCombo(ev.target, true); } });
+  zona.addEventListener('focusout', function (ev) { if (esDe(ev)) cerrarCombo(ev.target); });
+  zona.addEventListener('input', function (ev) { if (esDe(ev)) abrirCombo(ev.target); });
+  zona.addEventListener('mousedown', function (ev) { if (ev.target.closest('.combo .opciones-varios')) ev.preventDefault(); }); // que tocar la lista no la cierre
+  zona.addEventListener('click', function (ev) {
+    var b = ev.target.closest('[data-poner]');
+    if (b) ponerEnCombo(b.closest('.combo').querySelector('[data-combo]'), b.getAttribute('data-poner'));
+  });
+  zona.addEventListener('keydown', function (ev) {
+    if (ev.key !== 'Enter' || !esDe(ev)) return;
+    var unica = ev.target.closest('.combo').querySelectorAll('[data-poner]');
+    ev.preventDefault();
+    if (unica.length === 1 && !campoCombo(ev.target).libre) ponerEnCombo(ev.target, unica[0].getAttribute('data-poner'));
+    else cerrarCombo(ev.target);
+  });
+}
+
+/** El queso del mapa de Salado puede ser un campo de texto: ahí las opciones son los tipos de queso. */
+function campoCombo(el) {
+  var c = campoPorId(el.getAttribute('data-campo'));
+  return c.tipo === 'lista' ? c : { libre: true, opciones: E.planilla.quesosSugeridos || [] };
+}
+
+/** Avisa el cambio como si se hubiera escrito a mano. */
+function avisarCambio(el) { el.dispatchEvent(new Event('change', { bubbles: true })); }
+
+/** Muestra las opciones que coinciden (o todas, al entrar al casillero). */
+function abrirCombo(el, todas) {
+  var c = campoCombo(el), caja = el.closest('.combo').querySelector('.opciones-varios');
+  var quedan = c.opciones.filter(function (o) { return todas || coincide(o, el.value); });
+  var nota = quedan.length ? '' : !c.libre ? 'No está en la lista. Borrá y elegí uno.' : c.opciones.length ? 'No está en la lista: queda como lo escribiste.' : '';
+  caja.innerHTML = quedan.map(function (o) { return '<button type="button" data-poner="' + esc(o) + '">' + esc(o) + '</button>'; }).join('') + (nota ? '<p class="chico">' + nota + '</p>' : '');
+  caja.hidden = !caja.innerHTML;
+}
+
+/** Al salir del casillero: si lo escrito es una opción ("sardo"), queda como está en la lista ("SARDO"). */
+function cerrarCombo(el) {
+  var igual = el.value.trim() && opcionIgual(campoCombo(el), el.value);
+  el.closest('.combo').querySelector('.opciones-varios').hidden = true;
+  if (igual && igual !== el.value) { el.value = igual; avisarCambio(el); }
+}
+
+function ponerEnCombo(el, valor) {
+  el.value = valor;
+  avisarCambio(el);
+  cerrarCombo(el);
 }
 
 /* ---------- Fotos: se suben apenas se sacan; en el registro queda el link ---------- */
@@ -1177,12 +1237,11 @@ function variosDentro(c, elegidos, deshabilitado) {
 /** Sin acentos ni mayúsculas, para buscar. */
 function paraBuscar(s) { return String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim(); }
 
-/** Deja a la vista los nombres que tienen todo lo escrito, en cualquier orden ("per ju" → Juan Pérez). */
+/** Deja a la vista los nombres que tienen todo lo escrito. */
 function filtrarVarios(el) {
-  var partes = paraBuscar(el.querySelector('.buscar').value).split(/\s+/), hay = false;
+  var escrito = el.querySelector('.buscar').value, hay = false;
   el.querySelectorAll('[data-elegir]').forEach(function (b) {
-    var palabras = paraBuscar(b.getAttribute('data-elegir')).split(/\s+/);
-    b.hidden = !partes.every(function (p) { return palabras.some(function (x) { return x.indexOf(p) === 0; }); });
+    b.hidden = !coincide(b.getAttribute('data-elegir'), escrito);
     if (!b.hidden) hay = true;
   });
   el.querySelector('.opciones-varios p').hidden = hay;
@@ -1261,6 +1320,9 @@ function validarControl(el) {
   if (!c) return;
   el.classList.remove('invalido', 'fuera-rango', 'avisa');
   el.removeAttribute('title');
+  if (el.hasAttribute('data-combo') && !c.libre && !el.disabled && el.value.trim() && !opcionIgual(c, el.value)) {
+    el.classList.add('invalido'); el.title = 'Elegí uno de la lista';
+  }
   if (c.tipo === 'numero') {
     var n = leerNumero(el.value, c.decimales);
     if (n.error) { el.classList.add('invalido'); el.title = n.error; }
@@ -1342,6 +1404,8 @@ function recalcular() {
     ? '<div class="banner-alerta">⚠ ' + alertas.map(esc).join('<br>⚠ ') + '</div>' : '';
 }
 
+function malEscrito(el) { return el.hasAttribute('data-combo') ? 'no está en la lista: elegí uno' : 'está mal escrito'; }
+
 function filaTieneDatos(tr, campos) {
   return campos.some(function (c) {
     var el = tr.querySelector('[data-campo="' + c.id + '"]');
@@ -1395,7 +1459,7 @@ function guardar() {
       if (c.vieneDe) return; // se calcula solo
       if (!campoAplica(c, tr)) { valores[c.id] = ''; return; }
       if (c.obligatorio && !valores[c.id]) faltan.push(c.etiqueta);
-      if (el && el.classList.contains('invalido')) errores.push(item + ': "' + c.etiqueta + '" está mal escrito');
+      if (el && el.classList.contains('invalido')) errores.push(item + ': "' + c.etiqueta + '" ' + malEscrito(el));
     });
     faltanGrupos(camposFila, valores).forEach(function (et) { faltan.push(et.join(' o ')); });
     if (detalle && !detalle.length && camposDet.some(function (c) { return c.obligatorio; })) {
@@ -1419,8 +1483,10 @@ function guardar() {
     encabezado = { marca: d.encabezado ? d.encabezado.marca : '', valores: {} };
     var faltanEnc = [];
     camposEnc.forEach(function (c) {
-      encabezado.valores[c.id] = leerValor($app.querySelector('[data-enc] [data-campo="' + c.id + '"]'));
+      var el = $app.querySelector('[data-enc] [data-campo="' + c.id + '"]');
+      encabezado.valores[c.id] = leerValor(el);
       if (c.obligatorio && !encabezado.valores[c.id]) faltanEnc.push(c.etiqueta);
+      if (el && el.classList.contains('invalido')) errores.push('Datos del día: "' + c.etiqueta + '" ' + malEscrito(el));
     });
     if (faltanEnc.length) errores.push('Datos del día: falta ' + faltanEnc.join(', '));
   }
@@ -1542,7 +1608,7 @@ function leerLineas(nodos, campos, prefijo, nombre, errores) {
       var el = n.querySelector('[data-campo="' + prefijo + c.id + '"]');
       valores[c.id] = leerValor(el);
       if (valores[c.id] !== '' && !(el && el.hasAttribute('data-inicial'))) hay = true;
-      if (el && el.classList.contains('invalido')) errores.push(nombre + ': "' + c.etiqueta + '" está mal escrito');
+      if (el && el.classList.contains('invalido')) errores.push(nombre + ': "' + c.etiqueta + '" ' + malEscrito(el));
     });
     if (!hay) return;
     campos.forEach(function (c) { if (c.obligatorio && !valores[c.id]) faltan.push(c.etiqueta); });
@@ -2359,6 +2425,7 @@ function htmlListas() {
     '<button class="boton secundario" data-accion="lista-nueva">+ Nueva lista</button>' +
     (lista && !lista.fija ? '<button class="boton secundario" data-accion="lista-renombrar">✏ Cambiar nombre</button>' : '') + '</div>' +
     (E.listaSel === 'Responsables' ? '<p class="msj">Las personas que das de alta en "Personas" se suman solas a esta lista.</p>' : '') +
+    (lista && !lista.siempreCerrada && !/^(Kilos por horma|Equivalencias Funesil)$/.test(lista.nombre) ? '<label class="lista-se-escribe"><input type="checkbox" id="lista-se-escribe"' + (lista.seEscribe ? ' checked' : '') + '> En las planillas también se puede escribir algo que no está en esta lista</label>' : '') +
     (lista ? '<button class="boton principal" data-accion="item-nuevo">+ Agregar a ' + esc(lista.nombre) + '</button>' : '') +
     '<div class="tabla-envoltorio"><table class="tabla-admin"><thead><tr><th>Orden</th><th>Nombre</th><th>Estado</th><th></th></tr></thead><tbody>' +
     (items.map(function (it, i) {
@@ -2553,6 +2620,7 @@ function buscarPersona(b) { return E.admin.usuarios.filter(function (u) { return
 function buscarTablet(b) { return E.admin.dispositivos.filter(function (t) { return t.email === b.getAttribute('data-email'); })[0]; }
 
 document.addEventListener('change', function (ev) {
+  if (ev.target.id === 'lista-se-escribe') { enviarConfig('adminListaSeEscribe', { lista: E.listaSel, seEscribe: ev.target.checked }, null); return; }
   if (ev.target.id === 'lista-sel') { E.listaSel = ev.target.value; pintarAdmin('listas'); }
   if (ev.target.id === 'sem-fecha' && ev.target.value) { E.semFecha = ev.target.value; E.sem = null; pintarAdmin('semanal'); }
   if (ev.target.id === 'inf-excel') leerExcelFunesil(ev.target);

@@ -655,6 +655,7 @@ function convertirValor_(cfg, c, s, anterior) {
       var ok = permitidas.filter(function (o) { return o.toLowerCase() === s.toLowerCase(); })[0];
       if (ok) return ok;
       if (anterior && String(anterior).toLowerCase() === s.toLowerCase()) return String(anterior);
+      if (seEscribe_(cfg, c)) return comoEnLaLista_(permitidas, s.replace(/\s+/g, ' ').slice(0, 200));
       throw errorUsuario_('"' + s + '" no es una opción válida de "' + c.etiqueta + '"');
     case 'si_no':
     case 'cumple':
@@ -735,6 +736,27 @@ function opcionesActivas_(cfg, c) {
   return c.lista.split(',').map(function (x) { return x.trim(); }).filter(String);
 }
 
+/** Listas de las que solo se puede elegir: las personas firman con ese nombre, y los litros y los informes buscan el tambo por el nombre exacto. */
+var LISTAS_SOLO_ELEGIR = ['Responsables', 'Empleados', 'Tambos'];
+/** Lista con los nombres de las otras listas de las que solo se puede elegir (se maneja con una casilla en Administración → Listas). */
+var LISTA_CERRADAS = 'Listas cerradas';
+
+function listaCerrada_(cfg, nombre) {
+  return LISTAS_SOLO_ELEGIR.indexOf(nombre) >= 0 ||
+    (cfg.listas[LISTA_CERRADAS] || []).some(function (i) { return i.activo && i.nombre === nombre; });
+}
+
+/** ¿En este campo de lista se puede escribir algo que no está en la lista? Las opciones fijas ("Bueno, Malo") no. */
+function seEscribe_(cfg, c) {
+  return c.tipo === 'lista' && !c.varios && !c.firmaPosterior && !!c.lista && c.lista.indexOf(',') < 0 && !listaCerrada_(cfg, c.lista);
+}
+
+/** Si lo escrito es una opción de la lista sin los acentos ("maduracion"), queda como está en la lista. */
+function comoEnLaLista_(opciones, s) {
+  var clave = function (x) { return x.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').toLowerCase().trim(); };
+  return opciones.filter(function (o) { return clave(o) === clave(s); })[0] || s;
+}
+
 /** Empleados (no usan la app, no tienen PIN) más los responsables del sector, en orden alfabético.
  *  Si alguien está en las dos listas aparece una sola vez, aunque el nombre esté escrito en otro orden o con minúsculas. */
 function empleadosYResponsables_(cfg, c, empleados) {
@@ -774,6 +796,7 @@ function campoParaCliente_(cfg, c, usados) {
     id: c.id, etiqueta: c.etiqueta, tipo: c.tipo, opciones: opciones, obligatorio: c.obligatorio, grupo: c.grupo,
     suma: c.suma, min: c.min, max: c.max, decimales: c.decimales, alertaSi: c.alertaSi,
     valorInicial: c.valorInicial, nivel: c.nivel, mostrarSi: c.mostrarSi, firmaPosterior: c.firmaPosterior, completaDespues: c.completaDespues, vieneDe: c.vieneDe, seccion: c.seccion, varios: c.varios, horaBoton: c.horaBoton, avisaRango: c.avisaRango, medirDesde: c.medirDesde,
+    libre: seEscribe_(cfg, c),
     fijas: c.tipo === 'lista' && !cfg.listas[c.lista] // opciones escritas en el campo (ej. "Bueno, Malo"), no una lista
   };
 }

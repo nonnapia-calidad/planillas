@@ -22,7 +22,7 @@ var NOMBRES_FORMA = { por_item: 'Una fila por ítem de una lista', filas: 'Regis
 
 /** Listas que la app busca por su nombre: no se pueden renombrar. */
 function listaFija_(nombre) {
-  return ['Responsables', 'Empleados', 'Tambos', 'Productos', LISTA_KILOS, LISTA_EQUIVALENCIAS].indexOf(nombre) >= 0;
+  return ['Responsables', 'Empleados', 'Tambos', 'Productos', LISTA_KILOS, LISTA_EQUIVALENCIAS, LISTA_CERRADAS].indexOf(nombre) >= 0;
 }
 
 function accAdminConfig_() {
@@ -42,8 +42,8 @@ function accAdminConfig_() {
   return {
     planillas: crudo(HOJAS.PLANILLAS).filter(function (p) { return p['ID']; }),
     campos: crudo(HOJAS.CAMPOS).filter(function (c) { return c['ID planilla'] && c['ID campo']; }),
-    listas: Object.keys(cfg.listas).sort(function (a, b) { return a.localeCompare(b, 'es'); })
-      .map(function (n) { return { nombre: n, items: cfg.listas[n], fija: listaFija_(n) }; }),
+    listas: Object.keys(cfg.listas).filter(function (n) { return n !== LISTA_CERRADAS; }).sort(function (a, b) { return a.localeCompare(b, 'es'); })
+      .map(function (n) { return { nombre: n, items: cfg.listas[n], fija: listaFija_(n), seEscribe: !listaCerrada_(cfg, n), siempreCerrada: LISTAS_SOLO_ELEGIR.indexOf(n) >= 0 }; }),
     sectores: sectoresConocidos_(),
     tipos: TIPOS_CAMPO,
     formas: FORMAS.map(function (f) { return { id: f, nombre: NOMBRES_FORMA[f] || f }; })
@@ -284,7 +284,24 @@ function accAdminRenombrarLista_(p) {
         if (texto_(f[par[1]]) === viejo) sh.getRange(f._fila, col + 1).setValue(nuevo);
       });
     });
+    var cerradas = hoja_(HOJAS.LISTAS), mc = mapaColumnas_(cerradas);
+    leerTabla_(HOJAS.LISTAS).forEach(function (f) {
+      if (texto_(f['Lista']) === LISTA_CERRADAS && texto_(f['Nombre']) === viejo) escribirCampos_(cerradas, mc, f._fila, { 'Nombre': nuevo });
+    });
   }
+  return accAdminConfig_();
+}
+
+/** Elige si en las planillas se puede escribir algo que no está en esa lista, o solo elegir. */
+function accAdminListaSeEscribe_(p) {
+  var lista = texto_(p.lista);
+  if (LISTAS_SOLO_ELEGIR.indexOf(lista) >= 0) throw errorUsuario_('De la lista "' + lista + '" solo se puede elegir.');
+  if (!accAdminConfig_().listas.some(function (l) { return l.nombre === lista; })) throw errorUsuario_('No se encontró esa lista.');
+  var sh = hoja_(HOJAS.LISTAS), mc = asegurarColumnas_(sh, CABECERAS[HOJAS.LISTAS]);
+  var fila = leerTabla_(HOJAS.LISTAS).filter(function (f) { return texto_(f['Lista']) === LISTA_CERRADAS && texto_(f['Nombre']) === lista; })[0];
+  if (fila) escribirCampos_(sh, mc, fila._fila, { 'Activo': p.seEscribe ? 'NO' : 'SÍ' });
+  else if (!p.seEscribe) agregarFila_(sh, mc, { 'Lista': LISTA_CERRADAS, 'ID': 'L' + generarId_(), 'Nombre': lista, 'Activo': 'SÍ' });
+  borrarCache_();
   return accAdminConfig_();
 }
 
@@ -297,6 +314,7 @@ function accAdminGuardarItemLista_(p) {
   }
   if (!lista) throw errorUsuario_('Falta el nombre de la lista.');
   if (lista.indexOf(',') >= 0) throw errorUsuario_('El nombre de la lista no puede tener comas.');
+  if (lista === LISTA_CERRADAS) throw errorUsuario_('Ese nombre lo usa la app por dentro. Poné otro.');
   if (!nombre) throw errorUsuario_('Escribí el nombre del ítem.');
   if (nombre.indexOf(',') >= 0) throw errorUsuario_('El nombre del ítem no puede tener comas.');
   var sh = hoja_(HOJAS.LISTAS);

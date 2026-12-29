@@ -511,7 +511,7 @@ function pintarPlanilla() {
     '<div class="tabla-envoltorio"><table class="tabla-planilla"><thead><tr><th class="col-item">' + esc(esLibre ? 'N°' : pl.etiquetaItem) + '</th>' +
     cols.map(function (c) {
       if (c === 'detalle') return '<th class="col-detalle">' + esc(pl.nombreDetalle) + '</th>';
-      return '<th>' + esc(c.etiqueta) + (c.vieneDe ? ' <span class="opcional">(automático)</span>' : notaObligatorio(c, camposFila)) + '</th>';
+      return '<th>' + esc(tituloColumna(c)) + (c.vieneDe ? ' <span class="opcional">(automático)</span>' : notaObligatorio(c, camposFila)) + '</th>';
     }).join('') +
     '<th class="col-estado">Cargó</th></tr></thead><tbody>' +
     filasHtml +
@@ -1053,7 +1053,8 @@ function fotoDentro(id, link, deshabilitado) {
     (link ? (vista ? '<button type="button" class="foto-mini" data-accion="ver-foto" aria-label="Ver la foto"><img src="' + vista + '" alt=""></button>'
       : '<button type="button" class="boton chico-b" data-accion="ver-foto">🖼 Ver foto</button>') : '') +
     (deshabilitado ? (link ? '' : '<span class="chico">Sin foto</span>')
-      : '<label class="boton chico-b">' + (link ? 'Cambiar' : '📷 Agregar foto') + '<input type="file" accept="image/*" data-foto hidden></label>' +
+      : '<label class="boton chico-b">📷 ' + (link ? 'Sacar otra' : 'Sacar foto') + '<input type="file" accept="image/*" capture="environment" data-foto hidden></label>' + // capture: abre la cámara directo
+        '<label class="boton chico-b">🖼 Elegir<input type="file" accept="image/*" data-foto hidden></label>' +
         (link ? '<button type="button" class="boton chico-b quitar" data-accion="quitar-foto" aria-label="Quitar la foto">✕</button>' : ''));
 }
 
@@ -1102,7 +1103,7 @@ function subirFoto(caja, archivo) {
   }).catch(function (err) {
     caja.classList.remove('subiendo');
     if (err.codigo === 'SESION' || err.codigo === 'DENEGADO') return manejarError(err);
-    if (caja.isConnected) caja.querySelector('[data-foto]').value = '';
+    if (caja.isConnected) caja.querySelectorAll('[data-foto]').forEach(function (x) { x.value = ''; });
     mensajeModal('No se pudo subir la foto', err.message + (anterior ? '\n\nQueda la foto que estaba.' : ''), 'texto-error');
   });
 }
@@ -1176,9 +1177,14 @@ function ponerVarios(el, elegidos) {
 function segmentadoHtml(c, valor, dis, esInicial) {
   return '<div class="segmentado ctl" data-campo="' + esc(c.id) + '" data-valor="' + esc(valor) + '"' + (esInicial ? ' data-inicial="1"' : '') + '>' +
     c.opciones.map(function (o) {
-      return '<button type="button" data-opcion="' + esc(o) + '"' + dis + '>' + esc(o) + '</button>';
+      return '<button type="button" data-opcion="' + esc(o) + '"' + dis + '>' + esc(textoOpcion(c, o)) + '</button>';
     }).join('') + '</div>';
 }
+
+/** Un Sí/No llamado "Válvula diversora: funciona" se muestra con el nombre arriba y "Funciona / No funciona" abajo. Se guarda Sí o No, como siempre. */
+function esFunciona(c) { return c.tipo === 'si_no' && c.nivel === 'fila' && /: *funciona$/i.test(c.etiqueta); }
+function tituloColumna(c) { return esFunciona(c) ? c.etiqueta.replace(/: *funciona$/i, '') : c.etiqueta; }
+function textoOpcion(c, o) { return !esFunciona(c) ? o : o === 'Sí' ? 'Funciona' : 'No funciona'; }
 
 function campoEncabezado(c) {
   var enc = E.planilla.encabezado;
@@ -1710,7 +1716,7 @@ function valorImpreso(c, v) {
   if (c.tipo === 'numero') return mostrarNumero(v);
   if (c.tipo === 'fecha') return fechaCorta(v);
   if (c.tipo === 'foto') return 'Sí';
-  return String(v);
+  return textoOpcion(c, String(v));
 }
 
 function lecheImpresa(p) {
@@ -1768,7 +1774,7 @@ function cuerposPorDia(r) {
     }).join('');
     var tabla = dia.filas.length
       ? '<table class="imp-tabla"><thead><tr><th>' + esc(porItem ? pl.etiquetaItem : 'N°') + '</th>' +
-        cols.map(function (c) { return '<th>' + esc(c === 'detalle' ? pl.nombreDetalle : c.etiqueta) + '</th>'; }).join('') +
+        cols.map(function (c) { return '<th>' + esc(c === 'detalle' ? pl.nombreDetalle : tituloColumna(c)) + '</th>'; }).join('') +
         '<th>Cargó</th></tr></thead><tbody>' + filas + '</tbody>' +
         (hayTotales ? '<tfoot><tr><th>Total</th>' + cols.map(function (c) {
           return '<td>' + (c !== 'detalle' && c.suma ? esc(mostrarNumero(totales[c.id] || 0)) : '') + '</td>';

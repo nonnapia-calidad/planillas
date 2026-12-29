@@ -157,8 +157,12 @@ function valorParaPapel_(c, v) {
   if (c.tipo === 'numero') return typeof v === 'number' ? String(v).replace('.', ',') : String(v);
   if (c.tipo === 'fecha') return fechaCortaTexto_(v);
   if (c.tipo === 'foto') return 'Sí';
+  if (esFunciona_(c)) return v === 'Sí' ? 'Funciona' : 'No funciona';
   return String(v);
 }
+
+/** Un Sí/No llamado "Válvula diversora: funciona" sale con el nombre arriba y Funciona / No funciona abajo (igual que en la pantalla). */
+function esFunciona_(c) { return c.tipo === 'si_no' && c.nivel === 'fila' && /: *funciona$/i.test(c.etiqueta); }
 
 var ESTILO_PDF_ =
   'body{font-family:Arial,sans-serif;font-size:9pt;color:#1C1C1B;margin:0}' +
@@ -308,7 +312,7 @@ function cuerposDelDia_(r) {
       }).join('');
       cuerpo = dia.filas.length
         ? '<table class="t"><thead><tr><th>' + escHtml_(porItem ? pl.etiquetaItem : 'N°') + '</th>' +
-          cols.map(function (c) { return '<th>' + escHtml_(c === 'detalle' ? pl.nombreDetalle : c.etiqueta) + '</th>'; }).join('') +
+          cols.map(function (c) { return '<th>' + escHtml_(c === 'detalle' ? pl.nombreDetalle : esFunciona_(c) ? c.etiqueta.replace(/: *funciona$/i, '') : c.etiqueta) + '</th>'; }).join('') +
           '<th>Cargó</th></tr></thead><tbody>' + filasHtml + '</tbody>' +
           (hayTotales ? '<tfoot><tr><th>Total</th>' + cols.map(function (c) {
             return '<td>' + (c !== 'detalle' && c.suma ? escHtml_(String(totales[c.id] || 0).replace('.', ',')) : '') + '</td>';

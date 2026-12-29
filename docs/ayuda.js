@@ -28,7 +28,7 @@ var AYUDA_PLANILLAS = {
   R014: ['Agregá una fila por cada muestra.',
     'Si no llegaste a cargarla en el día, se puede hasta 3 días después: arriba, tocá el día que falta.',
     'La Lactofermentación se marca con los botones 1-B, 2-R o 3-M. Si el resultado todavía no está, dejala vacía y guardá: se completa ese mismo día o hasta 3 días después.',
-    'La foto es opcional: tocá "📷 Agregar foto". Después tocá Guardar, si no la foto no queda.'],
+    'La foto es opcional: tocá "📷 Sacar foto" para usar la cámara, o "🖼 Elegir" si ya la tenés en la tablet. Después tocá Guardar, si no la foto no queda.'],
   PG001: ['La leche que entró aparece sola, con lo que carga Recibo.',
     'Hormas: escribí cuántas se hicieron de cada producto. Los que no se hicieron, dejalos vacíos.',
     'Salidas de leche: si se vendió, rechazó o tiró leche, cargá el comprador o motivo, la fecha y los litros.',

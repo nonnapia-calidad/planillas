@@ -35,6 +35,11 @@ function conectarReloj_(cfg) {
   return cfg;
 }
 
+/** ¿Ese campo es una etapa del reloj? (sus tiempos se cargan en Reloj de tina, no en Campos) */
+function esEtapaReloj_(cfg, planilla, id) {
+  return planilla === PLANILLA_RELOJ && cfg.reloj.some(function (r) { return r.etapas.some(function (e) { return e.id === id; }); });
+}
+
 /** Las etapas para ese queso: las propias o, si no tiene, las generales. */
 function etapasDe_(reloj, queso) {
   queso = texto_(queso).toLowerCase();

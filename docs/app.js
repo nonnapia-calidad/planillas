@@ -2579,6 +2579,12 @@ function camposCfg(planillaId) {
   return E.config.campos.filter(function (c) { return c['ID planilla'] === planillaId; }).sort(porOrden);
 }
 
+/** ¿Esa planilla tiene el reloj funcionando? / ¿ese campo es una de sus etapas? */
+function conRelojCfg(planillaId) { return planillaId === E.config.planillaReloj && E.config.reloj.length > 0; }
+function esEtapaCfg(planillaId, id) {
+  return conRelojCfg(planillaId) && E.config.reloj.some(function (r) { return r.etapas.some(function (e) { return e.id === id; }); });
+}
+
 function htmlCampos(planillaId) {
   var p = buscarPlanillaCfg(planillaId);
   var campos = camposCfg(planillaId);
@@ -2587,18 +2593,19 @@ function htmlCampos(planillaId) {
     '<h3>' + esc(p['Código']) + ' – ' + esc(p['Nombre']) + '</h3>' +
     '<p>Los campos aparecen en este orden en la tablet. Un campo dado de baja deja de pedirse, pero lo ya cargado se conserva. ' +
     'Si cambiás el nombre de un campo, se cambia también el título de la columna en el Sheet.</p>' +
+    (conRelojCfg(planillaId) ? '<p class="aviso-inf">Acá van los rangos de las <b>mediciones</b> (pH, acidez…). Los <b>tiempos</b> de cada etapa se cargan en ⏱ Reloj de tina.</p>' : '') +
     '<button class="boton principal" data-accion="campo-nuevo">+ Nuevo campo</button>' +
     '<div class="tabla-envoltorio"><table class="tabla-admin"><thead><tr><th>Orden</th><th>Campo</th><th>Tipo</th><th>Obligatorio</th><th>Detalles</th><th>Estado</th><th></th></tr></thead><tbody>' +
     campos.map(function (c, i) {
-      var activo = SI(c['Activo']);
-      var det = [];
+      var activo = SI(c['Activo']), etapa = esEtapaCfg(planillaId, c['ID campo']);
+      var det = etapa ? ['⏱ Etapa del reloj'] : [];
       if (c['Nivel'] === 'Encabezado') det.push('Dato del día');
       if (c['Nivel'] === 'Detalle') det.push('Dentro de cada fila');
       if (c['Nivel'] === 'Lista') det.push('Lista del día');
       if (c['Viene de']) det.push('Automático: ' + c['Viene de']);
       if (c['Lista o valores']) det.push('Opciones: ' + c['Lista o valores']);
-      if (c['Mínimo'] || c['Máximo']) det.push('Rango: ' + (c['Mínimo'] || '…') + ' a ' + (c['Máximo'] || '…') + (c['Tipo'] === 'hora' ? ' minutos' : ''));
-      if (c['Medir desde']) det.push('Tiempo desde: ' + (campos.filter(function (x) { return x['ID campo'] === c['Medir desde']; }).map(function (x) { return x['Etiqueta']; })[0] || c['Medir desde']));
+      if (!etapa && (c['Mínimo'] || c['Máximo'])) det.push('Rango: ' + (c['Mínimo'] || '…') + ' a ' + (c['Máximo'] || '…') + (c['Tipo'] === 'hora' ? ' minutos' : ''));
+      if (!etapa && c['Medir desde']) det.push('Tiempo desde: ' + (campos.filter(function (x) { return x['ID campo'] === c['Medir desde']; }).map(function (x) { return x['Etiqueta']; })[0] || c['Medir desde']));
       if (c['Decimales'] === '0') det.push('Entero');
       if (SI(c['Suma total'])) det.push('Suma total');
       if (c['Alerta si']) det.push('Alerta si: ' + c['Alerta si']);
@@ -2608,13 +2615,14 @@ function htmlCampos(planillaId) {
       if (SI(c['Completar después'])) det.push('Se puede completar hasta 3 días después');
       if (SI(c['Varios'])) det.push('Se puede elegir más de uno');
       if (SI(c['Hora con botón'])) det.push('Se marca con botón');
-      if (SI(c['Avisar fuera de rango'])) det.push(c['Mínimo'] || c['Máximo'] ? 'Avisa fuera de rango' : '⚠ Falta poner el mínimo y el máximo');
+      if (!etapa && SI(c['Avisar fuera de rango'])) det.push(c['Mínimo'] || c['Máximo'] ? 'Avisa fuera de rango' : '⚠ Falta poner el mínimo y el máximo');
       return '<tr class="' + (activo ? '' : 'inactivo') + '"><td class="acciones">' + flechas('campo-mover', c['ID campo'], i, campos.length) + '</td>' +
         '<td><b>' + esc(c['Etiqueta']) + '</b><br><small>ID: ' + esc(c['ID campo']) + '</small></td>' +
         '<td>' + esc(tipos[c['Tipo']] || c['Tipo']) + '</td><td>' + esc(c['Obligatorio'] || 'NO') + '</td>' +
         '<td><small>' + esc(det.join(' · ')) + '</small></td><td>' + (activo ? 'Activo' : 'De baja') + '</td><td class="acciones">' +
         '<button class="boton chico-b" data-accion="campo-editar" data-id="' + esc(c['ID campo']) + '">Editar</button>' +
-        '<button class="boton chico-b ' + (activo ? 'peligro' : '') + '" data-accion="campo-activar" data-id="' + esc(c['ID campo']) + '">' + (activo ? 'Dar de baja' : 'Reactivar') + '</button>' +
+        (etapa ? '<button class="boton chico-b" data-accion="admin-tab" data-tab="reloj">⏱ Tiempos</button>'
+          : '<button class="boton chico-b ' + (activo ? 'peligro' : '') + '" data-accion="campo-activar" data-id="' + esc(c['ID campo']) + '">' + (activo ? 'Dar de baja' : 'Reactivar') + '</button>') +
         '</td></tr>';
     }).join('') + '</tbody></table></div>';
 }
@@ -2624,12 +2632,14 @@ function formularioCampo(c) {
   var planillaId = E.editCampos;
   c = c || { 'Tipo': 'texto', 'Obligatorio': 'SÍ', 'Nivel': 'Fila' };
   var otros = camposCfg(planillaId).filter(function (x) { return x['ID campo'] !== c['ID campo']; });
+  var etapa = !nuevo && esEtapaCfg(planillaId, c['ID campo']);
+  var sinTiempos = etapa || (conRelojCfg(planillaId) && !c['Medir desde']); // en esa planilla los tiempos van en el reloj
   var ob = String(c['Obligatorio'] || 'NO');
   var grupo = /^uno de/i.test(ob) ? ob.replace(/^uno de\s*:?\s*/i, '') : '';
   var cond = /^\s*([^=]+?)\s*=\s*(.+?)\s*$/.exec(c['Mostrar si'] || '') || [];
   modal('<h2>' + (nuevo ? 'Nuevo campo' : 'Editar campo') + '</h2><form class="formulario">' +
     '<label>Nombre <span class="chico">(como figura en la planilla de papel)</span><input name="etiqueta" required value="' + esc(c['Etiqueta']) + '"></label>' +
-    '<label>Tipo<select name="tipo">' + E.config.tipos.map(function (t) {
+    '<label>Tipo<select name="tipo"' + (etapa ? ' disabled' : '') + '>' + E.config.tipos.map(function (t) {
       return '<option value="' + t.id + '"' + (t.id === c['Tipo'] ? ' selected' : '') + '>' + esc(t.nombre) + '</option>'; }).join('') + '</select></label>' +
     '<div data-si="lista"><label>Opciones <span class="chico">(elegí una lista, o escribí opciones fijas separadas por coma: "Bueno, Malo")</span>' +
     '<input name="lista" list="lista-listas" value="' + esc(c['Lista o valores']) + '"><datalist id="lista-listas">' +
@@ -2646,13 +2656,14 @@ function formularioCampo(c) {
     '<label>Decimales <span class="chico">(0 = entero)</span><input name="decimales" inputmode="numeric" value="' + esc(c['Decimales']) + '"></label></div>' +
     '<label class="check"><input type="checkbox" name="suma"' + (SI(c['Suma total']) ? ' checked' : '') + '> Mostrar el total abajo</label>' +
     '<label class="check"><input type="checkbox" name="avisaRango"' + (SI(c['Avisar fuera de rango']) ? ' checked' : '') + '> Avisar si está fuera del mínimo o máximo: se ve en rojo y manda email a los administradores (se puede guardar igual)</label></div>' +
-    '<div data-si="hora"><label class="check"><input type="checkbox" name="horaBoton"' + (SI(c['Hora con botón']) ? ' checked' : '') + '> La hora se marca con un botón y no se puede escribir (solo la corrige un administrador)</label>' +
-    '<label>Tiempo de la etapa: contar desde <span class="chico">(opcional)</span><select name="medirDesde"><option value="">— no medir el tiempo —</option>' +
+    '<div data-si="hora">' + (sinTiempos ? '<p class="aviso-inf">' + (etapa ? 'Es una etapa del reloj: los minutos, el mínimo y el máximo se cargan en ⏱ Reloj de tina.' : 'Si esta hora tiene que llevar tiempos, agregala como etapa en ⏱ Reloj de tina.') + '</p>' : '') +
+    '<label class="check"' + (etapa ? ' hidden' : '') + '><input type="checkbox" name="horaBoton"' + (SI(c['Hora con botón']) ? ' checked' : '') + '> La hora se marca con un botón y no se puede escribir (solo la corrige un administrador)</label>' +
+    '<div' + (sinTiempos ? ' hidden' : '') + '><label>Tiempo de la etapa: contar desde <span class="chico">(opcional)</span><select name="medirDesde"><option value="">— no medir el tiempo —</option>' +
     otros.filter(function (o) { return o['Tipo'] === 'hora' && o['Nivel'] === c['Nivel']; }).map(function (o) {
       return '<option value="' + esc(o['ID campo']) + '"' + (o['ID campo'] === c['Medir desde'] ? ' selected' : '') + '>' + esc(o['Etiqueta']) + '</option>'; }).join('') + '</select></label>' +
     '<div class="dos-columnas"><label>Mínimo <span class="chico">(minutos)</span><input name="minH" inputmode="numeric" value="' + esc(c['Mínimo']) + '"></label>' +
     '<label>Máximo <span class="chico">(minutos)</span><input name="maxH" inputmode="numeric" value="' + esc(c['Máximo']) + '"></label></div>' +
-    '<label class="check"><input type="checkbox" name="avisaH"' + (SI(c['Avisar fuera de rango']) ? ' checked' : '') + '> Avisar si tardó menos o más: se ve en rojo y manda email a los administradores</label></div>' +
+    '<label class="check"><input type="checkbox" name="avisaH"' + (SI(c['Avisar fuera de rango']) ? ' checked' : '') + '> Avisar si tardó menos o más: se ve en rojo y manda email a los administradores</label></div></div>' +
     (c['Nivel'] === 'Fila' ? '<label class="check"><input type="checkbox" name="completaDespues"' + (SI(c['Completar después']) ? ' checked' : '') + '> Si quedó vacío, se puede completar hasta 3 días después (ej. un análisis que se lee al otro día)</label>' : '') +
     '<label>Alerta si el valor es <span class="chico">(ej. Positivo; manda email a los administradores)</span><input name="alertaSi" value="' + esc(c['Alerta si']) + '"></label>' +
     '<label>Mostrar solo si <span class="chico">(opcional: el campo se completa solo cuando otro tiene cierto valor)</span><div class="dos-columnas">' +
@@ -2728,6 +2739,7 @@ function htmlEditorReloj() {
     '<button class="boton secundario" data-accion="er-agregar">+ Agregar etapa</button>' +
     '<p class="er-total">Tiempo total ideal: <b id="er-total">' + esc(totalEditorReloj()) + '</b></p>' +
     '<p class="chico">Mínimo y máximo son opcionales: si una etapa se marca antes o después, se ve en rojo y llega un email a los administradores (se guarda igual). "No siempre va" es para etapas que se pueden saltear, como el colorante.</p>' +
+    '<p class="chico">Acá van solo los tiempos. Los rangos de las mediciones (pH, acidez…) se cargan en 📋 Planillas → ' + esc(buscarPlanillaCfg(E.config.planillaReloj)['Nombre']) + ' → Campos.</p>' +
     '<p class="msj-error" id="er-error"></p><button class="boton principal grande" data-accion="er-guardar">Guardar el reloj</button>';
 }
 

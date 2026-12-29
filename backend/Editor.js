@@ -25,7 +25,33 @@ function listaFija_(nombre) {
   return ['Responsables', 'Empleados', 'Tambos', 'Productos', LISTA_KILOS, LISTA_EQUIVALENCIAS, LISTA_CERRADAS].indexOf(nombre) >= 0;
 }
 
+/**
+ * Cambio de v47 en la planilla de tinas, una sola vez, al entrar a Administración: termina en el pH de bajada de masa
+ * (pH y Hora de hilado se dan de baja: van a ir en otra planilla) y suma el lote después del tipo de queso.
+ * No borra columnas ni datos. Después se maneja todo desde Campos.
+ */
+function cambiosTinas_() {
+  var props = PropertiesService.getScriptProperties();
+  if (props.getProperty('CAMBIO_TINAS_V47')) return;
+  var sh = hoja_(HOJAS.CAMPOS), mc = asegurarColumnas_(sh, CABECERAS[HOJAS.CAMPOS]);
+  var filas = leerTabla_(HOJAS.CAMPOS).filter(function (f) { return texto_(f['ID planilla']) === PLANILLA_RELOJ; });
+  var queso = filas.filter(function (f) { return texto_(f['ID campo']) === CAMPO_QUESO_RELOJ; })[0];
+  if (!queso) return;
+  filas.forEach(function (f) {
+    if (['ph_hilado', 'hora_hilado'].indexOf(texto_(f['ID campo'])) >= 0) escribirCampos_(sh, mc, f._fila, { 'Activo': 'NO' });
+  });
+  // si ya le agregaron un lote a mano, queda ese
+  if (!filas.some(function (f) { return nivelCampo_(f['Nivel']) === 'fila' && /^lote/i.test(texto_(f['Etiqueta'])); })) {
+    agregarFila_(sh, mc, {
+      'ID planilla': PLANILLA_RELOJ, 'ID campo': 'lote_queso', 'Etiqueta': 'Lote del queso', 'Tipo': 'texto', 'Obligatorio': 'NO',
+      'Nivel': 'Fila', 'Activo': 'SÍ', 'Orden': (Number(queso['Orden']) || 0) + 0.5
+    });
+  }
+  props.setProperty('CAMBIO_TINAS_V47', 'hecho');
+}
+
 function accAdminConfig_() {
+  cambiosTinas_();
   borrarCache_();
   var cfg = config_();
   // también las listas que ya usa algún campo pero todavía están vacías
@@ -156,6 +182,10 @@ function accAdminGuardarCampo_(p) {
   var deLaPlanilla = todas.filter(function (f) { return texto_(f['ID planilla']) === pl.id; });
   var actual = p.id ? deLaPlanilla.filter(function (f) { return texto_(f['ID campo']) === String(p.id); })[0] : null;
   if (p.id && !actual) throw errorUsuario_('No se encontró ese campo.');
+  if (actual && esEtapaReloj_(cfg, pl.id, String(p.id))) { // los tiempos de una etapa están en un solo lugar: el reloj
+    if (texto_(p.tipo) !== 'hora') throw errorUsuario_('Es una etapa del reloj: tiene que ser una hora. Para sacarla, andá a Reloj de tina.');
+    p.horaBoton = true; p.min = ''; p.max = ''; p.medirDesde = ''; p.avisaRango = false;
+  }
 
   var etiqueta = texto_(p.etiqueta).replace(/\s+/g, ' ');
   if (!etiqueta) throw errorUsuario_('Escribí el nombre del campo (como figura en la planilla de papel).');
@@ -253,6 +283,7 @@ function accAdminActivarCampo_(p) {
     return texto_(f['ID planilla']) === String(p.planilla) && texto_(f['ID campo']) === String(p.id);
   })[0];
   if (!fila) throw errorUsuario_('No se encontró ese campo.');
+  if (!p.activo && esEtapaReloj_(config_(), String(p.planilla), String(p.id))) throw errorUsuario_('Es una etapa del reloj: quitala desde Administración → Reloj de tina.');
   var sh = hoja_(HOJAS.CAMPOS);
   escribirCampos_(sh, mapaColumnas_(sh), fila._fila, { 'Activo': p.activo ? 'SÍ' : 'NO' });
   borrarCache_();

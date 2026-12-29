@@ -72,7 +72,7 @@ var AYUDA_PREGUNTAS = [
   { p: '¿Cómo corrijo algo que cargué mal?',
     r: ['Abrí la planilla, cambiá el dato y tocá Guardar. Podés corregir lo que cargaste vos y solo el mismo día.', 'Si el día ya está cerrado 🔒 o lo cargó otra persona, avisale a un administrador.'] },
   { p: '¿Cómo borro un registro?',
-    r: ['En la última columna de la fila, tocá Anular y confirmá. No se borra: queda tachado y dice ANULADO.', 'Solo podés anular lo que cargaste vos, el mismo día.'] },
+    r: ['En la última columna de la fila, tocá Anular y confirmá. No se borra: queda tachado y dice ANULADO.', 'En Producción de quesos también está abajo del reloj: "✕ Anular esta tina".', 'Solo podés anular lo que cargaste vos, el mismo día.'] },
   { p: '¿Cómo se firma (Verificó, Jefe de planta, Supervisor)?',
     r: ['Firma quien verifica, con su propio nombre y PIN. Si la tablet está con otra persona: menú ☰ → Cambiar de persona.', 'Abrí la planilla (si es de otro día, elegilo en Fecha), tocá ✍ Firmar y después Guardar. Sin guardar, la firma no queda.', 'Se puede firmar aunque el día ya esté cerrado.'] },
   { p: '¿Cómo pongo a más de una persona?',

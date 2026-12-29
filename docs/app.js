@@ -664,9 +664,10 @@ function campoAplica(c, tr) {
 
 /** Anular un registro libre (no se borra: queda marcado y en el historial). */
 function anularRegistro(b) {
-  var tr = b.closest('tr');
+  var tina = b.getAttribute('data-tina'); // desde el reloj; si no, desde la fila de la tabla
+  var tr = tina ? $app.querySelector('tr[data-id="' + b.getAttribute('data-id') + '"]') : b.closest('tr');
   if (E.sucio) { aviso('Primero guardá (o descartá) los cambios de la planilla.', 'error'); return; }
-  confirmar('¿Anular el ' + tr.getAttribute('data-item').toLowerCase() + '? No se borra: queda marcado como anulado y en el historial.', 'Anular', function () {
+  confirmar('¿Anular ' + (tina ? 'la ' + tina.charAt(0).toLowerCase() + tina.slice(1) : 'el ' + tr.getAttribute('data-item').toLowerCase()) + '? No se borra: queda marcado como anulado y en el historial.', 'Anular', function () {
     var d = E.planilla;
     api('guardarPlanilla', { planillaId: d.planilla.id, fecha: d.fecha,
       filas: [{ id: tr.getAttribute('data-id'), marca: tr.getAttribute('data-marca'), item: tr.getAttribute('data-item'), anular: true }] })
@@ -1065,15 +1066,20 @@ function relojesHtml() {
   });
   var puede = function (f) { return hoy && d.puedeCargar && f.puedeEditar; };
   return (hoy && d.puedeCargar ? '<button class="boton principal grande" data-accion="reloj-arrancar">▶ Arrancar una tina</button>' : '') +
-    '<div class="relojes">' + corriendo.map(function (x) { return hoy ? relojHtml(x.f, x.t, nombre(x.f), puede(x.f)) : tarjetaTina(nombre(x.f), 'No se marcó la última etapa.', ''); }).join('') + '</div>' +
+    '<div class="relojes">' + corriendo.map(function (x) { return hoy ? relojHtml(x.f, x.t, nombre(x.f), puede(x.f)) : tarjetaTina(nombre(x.f), 'No se marcó la última etapa.', botonAnularTina(x.f, nombre(x.f))); }).join('') + '</div>' +
     '<div class="tinas-chicas">' + sin.map(function (x) {
       var primera = x.t.etapas[0];
-      return primera ? tarjetaTina(nombre(x.f), 'Todavía no arrancó.', puede(x.f) ? botonEtapa(x.f, primera, 'secundario') : '') : '';
+      return primera ? tarjetaTina(nombre(x.f), 'Todavía no arrancó.', (puede(x.f) ? botonEtapa(x.f, primera, 'secundario') : '') + botonAnularTina(x.f, nombre(x.f))) : '';
     }).join('') + listas.map(function (x) {
       var dif = x.t.van - x.t.ideal;
       return tarjetaTina('✓ ' + nombre(x.f), 'Tiempo total: <b>' + duracion(x.t.van) + '</b><br><span class="chico">Ideal: ' + duracion(x.t.ideal) +
-        (dif ? ' · ' + duracion(Math.abs(dif)) + (dif > 0 ? ' de más' : ' de menos') : ' · justo') + '</span>', '');
+        (dif ? ' · ' + duracion(Math.abs(dif)) + (dif > 0 ? ' de más' : ' de menos') : ' · justo') + '</span>', botonAnularTina(x.f, nombre(x.f)));
     }).join('') + '</div>';
+}
+
+/** Para frenar una tina que no va (de prueba o arrancada por error). */
+function botonAnularTina(f, nombre) {
+  return f.puedeAnular ? '<button class="boton peligro anular-tina" data-accion="anular" data-id="' + esc(f.id) + '" data-tina="' + esc(nombre) + '">✕ Anular esta tina</button>' : '';
 }
 
 function duracion(min) { return min < 60 ? min + ' min' : Math.floor(min / 60) + ' h' + (min % 60 ? ' ' + min % 60 + ' min' : ''); }
@@ -1108,18 +1114,17 @@ function relojHtml(f, t, nombre, puede) {
       var c = campoPorId(e.id), mal = e.hora !== null && c && fueraDeRango(c, f.valores), min = e.hora !== null && c ? valorParaRango(c, f.valores) : null;
       return '<li class="' + (e.hora !== null ? 'hecha' : i === t.proxima ? 'sigue' : '') + '"><span>' + esc(e.nombre) + '</span><span' + (mal ? ' class="mal"' : '') + '>' +
         (e.hora !== null ? esc(f.valores[e.id]) + (min !== null ? ' (' + min + ' min)' : '') : e.salteada ? (e.opcional ? 'no llevó' : 'sin marcar') : e.ideal + ' min') + '</span></li>';
-    }).join('') + '</ol></div>';
+    }).join('') + '</ol>' + botonAnularTina(f, nombre) + '</div>';
 }
 
 /** El círculo entero es el tiempo total ideal, con un punto en el lugar de cada etapa. */
 function relojDibujo(t) {
   var R = 84, total = t.ideal || 1;
   var punto = function (min) { var a = Math.min(min / total, 1) * 2 * Math.PI; return [(110 + R * Math.sin(a)).toFixed(1), (110 - R * Math.cos(a)).toFixed(1)]; };
-  var largo = 2 * Math.PI * R, segundos = Math.floor(minutosAhora() * 60) % 60;
+  var largo = 2 * Math.PI * R;
   return '<svg class="reloj-dibujo" viewBox="0 0 220 220" role="img" aria-label="Van ' + t.van + ' minutos de ' + t.ideal + '">' +
     '<circle class="r-fondo" cx="110" cy="110" r="' + R + '"/>' +
     '<circle class="r-va' + (t.van > total ? ' pasado' : '') + '" cx="110" cy="110" r="' + R + '" transform="rotate(-90 110 110)" data-inicio="' + t.inicio + '" data-total="' + total + '" stroke-dasharray="0 ' + largo.toFixed(1) + '"/>' +
-    '<line class="r-segundos" x1="110" y1="38" x2="110" y2="50" style="animation-delay:-' + segundos + 's"/>' +
     t.etapas.map(function (e, i) {
       if (e.salteada && e.opcional || i === t.etapas.length - 1) return ''; // la última cae en el mismo lugar que la primera
       var p = punto(e.lugar);

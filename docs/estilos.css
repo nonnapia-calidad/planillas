@@ -432,19 +432,22 @@ tr.anulada > th, tr.anulada > td:not(.col-estado) { color: var(--gris); text-dec
 .reloj-tina .boton { width: 100%; margin-top: 8px; white-space: normal; }
 .reloj-titulo { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; font-size: 1.1rem; }
 .reloj-dibujo { display: block; width: 100%; max-width: 270px; margin: 6px auto; }
-.r-fondo, .r-va { fill: none; stroke-width: 14; }
-.r-fondo { stroke: #E3E3E3; }
-.r-va { stroke: var(--celeste); }
-.r-va.pasado { stroke: var(--rojo); }
-.r-aguja { stroke: var(--negro); stroke-width: 5; stroke-linecap: round; }
+.r-fondo { fill: #fff; }
+.r-va { fill: none; stroke: #7CCBF2; }
+.r-va.pasado { stroke: #F0A3A3; }
+.r-corte { stroke: var(--borde); stroke-width: 1.5; }
+.r-borde { fill: none; stroke: var(--celeste-oscuro); stroke-width: 3; }
+.r-aguja { stroke: var(--negro); stroke-width: 4; stroke-linecap: round; }
 .r-aguja.pasado { stroke: var(--rojo); }
+.r-centro { fill: var(--negro); }
+.r-centro.pasado { fill: var(--rojo); }
+.reloj-van { margin: 0 0 10px; text-align: center; color: var(--gris); }
+.reloj-van b { font-size: 1.7rem; color: var(--negro); }
 .r-punto { fill: #fff; stroke: var(--celeste-oscuro); stroke-width: 2; }
 .r-punto.hecha { fill: var(--celeste-oscuro); }
 .r-punto.sigue { stroke-width: 4; }
 .r-num { font-size: 12px; font-weight: 700; text-anchor: middle; }
 .r-num.hecha { fill: #fff; }
-.r-van { font-size: 26px; font-weight: 800; text-anchor: middle; }
-.r-ideal { font-size: 13px; text-anchor: middle; fill: var(--gris); }
 .reloj-proxima { display: flex; flex-direction: column; background: var(--celeste-claro); border-radius: 8px; padding: 10px 12px; }
 .reloj-proxima b { font-size: 1.5rem; font-variant-numeric: tabular-nums; }
 .reloj-proxima.pasada { background: #FFF4D6; }

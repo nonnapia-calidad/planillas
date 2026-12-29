@@ -1117,21 +1117,25 @@ function relojHtml(f, t, nombre, puede) {
     }).join('') + '</ol>' + botonAnularTina(f, nombre) + '</div>';
 }
 
-/** El círculo entero es el tiempo total ideal, con un punto en el lugar de cada etapa. */
+/** Como una pizza: entera es el tiempo total ideal, cada etapa es una porción y se va pintando con el tiempo. */
 function relojDibujo(t) {
-  var R = 84, total = t.ideal || 1;
+  var R = 90, total = t.ideal || 1;
   var punto = function (min) { var a = Math.min(min / total, 1) * 2 * Math.PI; return [(110 + R * Math.sin(a)).toFixed(1), (110 - R * Math.cos(a)).toFixed(1)]; };
-  var largo = 2 * Math.PI * R;
-  return '<svg class="reloj-dibujo" viewBox="0 0 220 220" role="img" aria-label="Van ' + t.van + ' minutos de ' + t.ideal + '">' +
+  // la última cae en el mismo lugar que la primera
+  var marcas = t.etapas.map(function (e, i) { return { e: e, i: i, p: punto(e.lugar) }; }).filter(function (m) { return !(m.e.salteada && m.e.opcional) && m.i < t.etapas.length - 1; });
+  var pasado = t.van > total ? ' pasado' : '';
+  // lo pintado es un círculo de la mitad del radio con un borde tan ancho que llega del centro a la orilla
+  return '<svg class="reloj-dibujo" viewBox="0 0 220 224" role="img" aria-label="Van ' + t.van + ' minutos de ' + t.ideal + '">' +
     '<circle class="r-fondo" cx="110" cy="110" r="' + R + '"/>' +
-    '<circle class="r-va' + (t.van > total ? ' pasado' : '') + '" cx="110" cy="110" r="' + R + '" transform="rotate(-90 110 110)" data-inicio="' + t.inicio + '" data-total="' + total + '" stroke-dasharray="0 ' + largo.toFixed(1) + '"/>' +
-    t.etapas.map(function (e, i) {
-      if (e.salteada && e.opcional || i === t.etapas.length - 1) return ''; // la última cae en el mismo lugar que la primera
-      var p = punto(e.lugar);
-      return '<circle class="r-punto' + (e.hora !== null ? ' hecha' : i === t.proxima ? ' sigue' : '') + '" cx="' + p[0] + '" cy="' + p[1] + '" r="11"/><text class="r-num' + (e.hora !== null ? ' hecha' : '') + '" x="' + p[0] + '" y="' + (Number(p[1]) + 4) + '">' + (i + 1) + '</text>';
+    '<circle class="r-va' + pasado + '" cx="110" cy="110" r="' + R / 2 + '" stroke-width="' + R + '" transform="rotate(-90 110 110)" data-inicio="' + t.inicio + '" data-total="' + total + '" stroke-dasharray="0 999"/>' +
+    marcas.map(function (m) { return '<line class="r-corte" x1="110" y1="110" x2="' + m.p[0] + '" y2="' + m.p[1] + '"/>'; }).join('') +
+    '<circle class="r-borde" cx="110" cy="110" r="' + R + '"/>' +
+    '<line class="r-aguja' + pasado + '" x1="110" y1="110" x2="110" y2="' + (110 - R) + '"/><circle class="r-centro' + pasado + '" cx="110" cy="110" r="5"/>' +
+    marcas.map(function (m) {
+      var hecha = m.e.hora !== null ? ' hecha' : '';
+      return '<circle class="r-punto' + (hecha || (m.i === t.proxima ? ' sigue' : '')) + '" cx="' + m.p[0] + '" cy="' + m.p[1] + '" r="12"/><text class="r-num' + hecha + '" x="' + m.p[0] + '" y="' + (Number(m.p[1]) + 4) + '">' + (m.i + 1) + '</text>';
     }).join('') +
-    '<text class="r-van" x="110" y="112">' + duracion(t.van) + '</text><text class="r-ideal" x="110" y="134">de ' + duracion(t.ideal) + ' ideal</text>' +
-    '<line class="r-aguja' + (t.van > total ? ' pasado' : '') + '" x1="110" y1="44" x2="110" y2="8"/></svg>';
+    '</svg><p class="reloj-van"><b>' + duracion(t.van) + '</b> de ' + duracion(t.ideal) + ' ideal</p>';
 }
 
 /** Lo que falta para la próxima etapa (o lo que ya se pasó), con segundos. */

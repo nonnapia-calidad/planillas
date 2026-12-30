@@ -1098,6 +1098,13 @@ function etapasDe(reloj, queso) {
   return r ? r.etapas : [];
 }
 
+/** Lugar de la etapa desde la que se cuenta la etapa i; -1 si es "la anterior" (igual que baseEtapa_ en el servidor). */
+function baseEtapa(etapas, i) {
+  var desde = etapas[i].desde;
+  if (!i || !desde) return -1;
+  return desde === 'INICIO' ? 0 : etapas.map(function (e) { return e.id; }).indexOf(desde);
+}
+
 /** El campo con el tiempo que le toca en esa fila (igual que conReloj_ en el servidor). */
 function conReloj(c, valores, reloj) {
   if (c.conReloj || c.tipo !== 'hora') return c;
@@ -1107,7 +1114,10 @@ function conReloj(c, valores, reloj) {
   Object.keys(c).forEach(function (k) { x[k] = c[k]; });
   x.conReloj = true; x.medirDesde = ''; x.min = null; x.max = null; x.avisaRango = false;
   var etapas = etapasDe(reloj, valores.tipo_queso), i = etapas.map(function (e) { return e.id; }).indexOf(c.id), falta = false;
-  for (var j = i - 1; j >= 0; j--) {
+  var base = i > 0 ? baseEtapa(etapas, i) : -1;
+  if (base >= 0) {
+    if (valores[etapas[base].id]) x.medirDesde = etapas[base].id;
+  } else for (var j = i - 1; j >= 0; j--) {
     if (valores[etapas[j].id]) { x.medirDesde = etapas[j].id; break; }
     if (!etapas[j].opcional) falta = true;
   }
@@ -1128,23 +1138,24 @@ function estadoTina(fila) {
   var etapas = etapasDe(E.planilla.reloj, fila.valores.tipo_queso).map(function (e, i) {
     var hora = minutosDe(fila.valores[e.id]);
     if (hora !== null) ultima = i;
-    return { id: e.id, nombre: e.nombre, ideal: e.ideal, min: e.min, max: e.max, opcional: e.opcional, hora: hora };
+    return { id: e.id, nombre: e.nombre, ideal: e.ideal, min: e.min, max: e.max, opcional: e.opcional, desde: e.desde, hora: hora };
   });
   var inicio = etapas.length ? etapas[0].hora : null, fin = etapas.length ? etapas[etapas.length - 1].hora : null;
   var desde = function (a, b) { return b < a ? b + 1440 - a : b - a; };
-  var lugar = 0; // en qué minuto de la tina va cada etapa: las marcadas, el real; las que faltan, el ideal contado desde la última marcada
+  // plan: en qué minuto de la tina iría cada etapa si todo sale justo.
+  // lugar: en qué minuto va de verdad: las marcadas, el real; las que faltan, el ideal contado desde donde se cuenta esa etapa.
+  var lugar = 0, total = 0;
   etapas.forEach(function (e, i) {
     e.salteada = e.hora === null && i < ultima;
-    if (!(e.salteada && e.opcional)) ideal += e.ideal; // lo que no llevó no cuenta
-    if (e.hora !== null && inicio !== null) lugar = desde(inicio, e.hora);
-    else if (!e.salteada) lugar += e.ideal;
-    e.lugar = lugar;
+    var b = baseEtapa(etapas, i);
+    e.plan = (b < 0 ? ideal : etapas[b].plan) + e.ideal;
+    if (!(e.salteada && e.opcional)) ideal = e.plan; // lo que no llevó no cuenta
+    e.lugar = e.hora !== null && inicio !== null ? desde(inicio, e.hora) : (b < 0 ? lugar : etapas[b].lugar) + e.ideal;
+    if (!e.salteada) { lugar = e.lugar; total = Math.max(total, lugar); }
   });
   return {
-    etapas: etapas, ideal: ideal, total: lugar, inicio: inicio, terminada: fin !== null, proxima: fin === null ? ultima + 1 : -1,
-    van: inicio === null ? null : fin !== null ? desde(inicio, fin) : Math.floor(minutosDesde(inicio)), // minutos desde el inicio
-    ultima: ultima >= 0 ? etapas[ultima].hora : null,
-    enEsta: ultima >= 0 ? Math.floor(minutosDesde(etapas[ultima].hora)) : 0 // minutos desde la última etapa marcada
+    etapas: etapas, ideal: ideal, total: total, inicio: inicio, terminada: fin !== null, proxima: fin === null ? ultima + 1 : -1,
+    van: inicio === null ? null : fin !== null ? desde(inicio, fin) : Math.floor(minutosDesde(inicio)) // minutos desde el inicio
   };
 }
 
@@ -1185,10 +1196,29 @@ function botonEtapa(f, e, clase, antes) {
   return '<button class="boton ' + clase + '" data-accion="reloj-marcar" data-id="' + esc(f.id) + '" data-etapa="' + esc(e.id) + '">' + (antes || '') + '⏱ ' + esc(e.nombre) + '</button>';
 }
 
+/** " desde el inicio" o " desde <etapa>"; nada si se cuenta desde la anterior. */
+function desdeDonde(etapas, i) {
+  var b = baseEtapa(etapas, i);
+  return b < 0 ? '' : b === 0 ? ' desde el inicio' : ' desde ' + etapas[b].nombre;
+}
+
+function etapaTarde(t, e) { return t.van > e.lugar && t.van > e.lugar - e.ideal + (e.max === null ? e.ideal : e.max); }
+
+/** Recuadro con lo que falta para una etapa (la cuenta la corre moverAgujas). */
+function cuentaEtapa(t, e, titulo) {
+  var tarde = etapaTarde(t, e), i = t.etapas.indexOf(e);
+  var rango = e.min !== null && e.max !== null ? 'Aceptable: de ' + e.min + ' a ' + e.max + ' min' : e.max !== null ? 'Aceptable: hasta ' + e.max + ' min' : e.min !== null ? 'Aceptable: ' + e.min + ' min o más' : '';
+  return '<div class="reloj-proxima' + (tarde ? ' tarde' : t.van >= e.lugar ? ' pasada' : '') + '"><span>' + titulo + ': ' + esc(e.nombre) + '</span>' +
+    '<b class="r-cuenta" data-desde="' + t.inicio + '" data-ideal="' + e.lugar + '"' + (tarde ? ' data-tarde="1"' : '') + '></b>' +
+    (rango ? '<small>' + rango + esc(desdeDonde(t.etapas, i)) + '</small>' : '') + '</div>';
+}
+
 function relojHtml(f, t, nombre, puede) {
-  var p = t.etapas[t.proxima], falta = p.ideal - t.enEsta;
-  var tarde = falta < 0 && t.enEsta > (p.max === null ? p.ideal : p.max);
-  var rango = p.min !== null && p.max !== null ? 'Aceptable: de ' + p.min + ' a ' + p.max + ' min' : p.max !== null ? 'Aceptable: hasta ' + p.max + ' min' : p.min !== null ? 'Aceptable: desde ' + p.min + ' min' : '';
+  var p = t.etapas[t.proxima], tarde = etapaTarde(t, p);
+  // si la próxima no siempre va, se muestra también la que sigue sí o sí cuando tiene su propia cuenta (ej. el cuajo, desde el inicio)
+  var fija = t.etapas.slice(t.proxima).filter(function (e) { return !e.opcional; })[0];
+  if (fija === p || !fija.desde) fija = null;
+  else tarde = tarde || etapaTarde(t, fija);
   var botones = '';
   if (puede) {
     botones = botonEtapa(f, p, 'principal grande');
@@ -1201,12 +1231,12 @@ function relojHtml(f, t, nombre, puede) {
   }
   return '<div class="reloj-tina' + (tarde ? ' atrasada' : '') + '"><div class="reloj-titulo"><b>' + esc(nombre) + '</b><span class="chico">Empezó ' + esc(f.valores[t.etapas[0].id]) + '</span></div>' +
     relojDibujo(t) +
-    '<div class="reloj-proxima' + (tarde ? ' tarde' : falta <= 0 ? ' pasada' : '') + '"><span>Próxima: ' + esc(p.nombre) + '</span><b class="r-cuenta" data-desde="' + t.ultima + '" data-ideal="' + p.ideal + '"' + (tarde ? ' data-tarde="1"' : '') + '></b>' + (rango ? '<small>' + rango + '</small>' : '') + '</div>' +
+    (fija ? cuentaEtapa(t, fija, 'Próxima') + cuentaEtapa(t, p, 'Si lleva') : cuentaEtapa(t, p, 'Próxima')) +
     botones +
     '<ol class="reloj-etapas">' + t.etapas.map(function (e, i) {
       var c = campoPorId(e.id), mal = e.hora !== null && c && fueraDeRango(c, f.valores), min = e.hora !== null && c ? valorParaRango(c, f.valores) : null;
       return '<li class="' + (e.hora !== null ? 'hecha' : i === t.proxima ? 'sigue' : '') + '"><span>' + esc(e.nombre) + '</span><span' + (mal ? ' class="mal' + (motivoDe(f, e.id) ? ' justificado' : '') + '"' : '') + '>' +
-        (e.hora !== null ? esc(f.valores[e.id]) + (min !== null ? ' (' + min + ' min)' : '') : e.salteada ? (e.opcional ? 'no llevó' : 'sin marcar') : e.ideal + ' min') + '</span></li>';
+        (e.hora !== null ? esc(f.valores[e.id]) + (min !== null ? ' (' + min + ' min' + esc(desdeDonde(t.etapas, i)) + ')' : '') : e.salteada ? (e.opcional ? 'no llevó' : 'sin marcar') : e.ideal + ' min' + esc(desdeDonde(t.etapas, i))) + '</span></li>';
     }).join('') + '</ol>' + botonAnularTina(f, nombre) + '</div>';
 }
 
@@ -1214,8 +1244,10 @@ function relojHtml(f, t, nombre, puede) {
 function relojDibujo(t) {
   var R = 90, total = t.total || 1;
   var punto = function (min) { var a = Math.min(min / total, 1) * 2 * Math.PI; return [(110 + R * Math.sin(a)).toFixed(1), (110 - R * Math.cos(a)).toFixed(1)]; };
+  // una que no siempre va y todavía no se hizo no se dibuja si ya no entra antes de la que sigue sí o sí
+  var noEntra = function (e, i) { return e.hora === null && e.opcional && t.etapas.slice(i).some(function (x) { return !x.opcional && x.lugar <= e.lugar; }); };
   // la última cae en el mismo lugar que la primera
-  var marcas = t.etapas.map(function (e, i) { return { e: e, i: i, p: punto(e.lugar) }; }).filter(function (m) { return !m.e.salteada && m.i < t.etapas.length - 1; });
+  var marcas = t.etapas.map(function (e, i) { return { e: e, i: i, p: punto(e.lugar) }; }).filter(function (m) { return !m.e.salteada && m.i < t.etapas.length - 1 && !noEntra(m.e, m.i); });
   var pasado = t.van > total ? ' pasado' : '';
   // lo pintado es un círculo de la mitad del radio con un borde tan ancho que llega del centro a la orilla
   return '<svg class="reloj-dibujo" viewBox="0 0 220 224" role="img" aria-label="Van ' + t.van + ' minutos de ' + t.ideal + '">' +
@@ -2848,8 +2880,8 @@ function relojGuardado(queso) { return E.config.reloj.filter(function (r) { retu
 /** Copia para editar: el reloj de ese queso ('' = todos) o, si todavía no hay ninguno, las etapas sugeridas. */
 function abrirEditorReloj(queso) {
   var texto = function (n) { return n === null ? '' : String(n); }, r = relojGuardado(queso);
-  if (r) return { queso: queso, etapas: r.etapas.map(function (e) { return { id: e.id, nombre: e.nombre, ideal: texto(e.ideal || null), min: texto(e.min), max: texto(e.max), opcional: e.opcional }; }) };
-  var vacia = function (nombre, id) { return { id: id || '', nombre: nombre, ideal: '', min: '', max: '', opcional: /colorante|humo/i.test(nombre) }; };
+  if (r) return { queso: queso, etapas: r.etapas.map(function (e) { return { id: e.id, clave: e.id, nombre: e.nombre, desde: e.desde, ideal: texto(e.ideal || null), min: texto(e.min), max: texto(e.max), opcional: e.opcional }; }) };
+  var vacia = function (nombre, id) { return { id: id || '', clave: id || nombre, nombre: nombre, desde: '', ideal: '', min: '', max: '', opcional: /colorante|humo/i.test(nombre) }; };
   var horas = camposCfg(E.config.planillaReloj).filter(function (c) { return c['Tipo'] === 'hora' && c['Nivel'] === 'Fila' && SI(c['Activo']) && !/hilado/i.test(c['Etiqueta']); });
   return { queso: '', nuevo: true, etapas: ETAPAS_SUGERIDAS.filter(function (n) { return !horas.some(function (c) { return c['Etiqueta'].toLowerCase() === n.toLowerCase(); }); }).map(function (n) { return vacia(n); })
     .concat(horas.map(function (c) { var e = vacia(c['Etiqueta'], c['ID campo']); e.min = c['Mínimo']; e.max = c['Máximo']; return e; })) };
@@ -2858,18 +2890,20 @@ function abrirEditorReloj(queso) {
 function htmlEditorReloj() {
   if (!E.er) E.er = abrirEditorReloj('');
   var er = E.er, propios = E.config.reloj.filter(function (r) { return r.queso; }), n = er.etapas.length;
-  var numero = function (e, i, k, que) { return '<td>' + (i ? '<input class="er-num" data-k="' + k + '" inputmode="numeric" value="' + esc(e[k]) + '" aria-label="' + que + '">' : '<span class="chico">—</span>') + '</td>'; };
+  var minutos = minutosEditorReloj(NaN);
+  var numero = function (e, k, que, abajo) { return '<td><input class="er-num" data-k="' + k + '" inputmode="numeric" value="' + esc(e[k]) + '" aria-label="' + que + '">' + (abajo || '') + '</td>'; };
   return '<p>Las etapas del reloj de cada tina, en orden. La primera lo <b>arranca</b> y la última lo <b>frena</b>. Cada etapa es una columna de la planilla: si agregás una, la columna se crea sola.</p>' +
+    '<p>En <b>Se cuenta desde</b> elegís cómo se miden los minutos de cada etapa. <b>El inicio de la tina</b>: va siempre a ese minuto, aunque lo anterior se haya atrasado. <b>Otra etapa</b>: si esa se atrasa, esta se corre con ella.</p>' +
     (er.nuevo ? '<p class="aviso-inf">El reloj todavía no está funcionando. Te dejé unas etapas para empezar: cambiá, agregá o quitá las que quieras, poné los minutos y tocá Guardar.</p>' : '') +
     '<div class="barra-lista">' + (er.nuevo ? '' : '<label>Tiempos para <select id="er-queso"><option value="">Todos los quesos</option>' + propios.map(function (r) {
       return '<option value="' + esc(r.queso) + '"' + (r.queso === er.queso ? ' selected' : '') + '>Solo ' + esc(r.queso) + '</option>'; }).join('') + '</select></label>' +
       '<button class="boton secundario" data-accion="er-propio">+ Tiempos propios para un queso</button>') +
     (er.queso ? '<button class="boton secundario" data-accion="er-quitar-propio">Quitar los tiempos de ' + esc(er.queso) + '</button>' : '') + '</div>' +
-    '<div class="tabla-envoltorio"><table class="tabla-admin tabla-reloj"><thead><tr><th>Orden</th><th>Etapa</th><th>Minutos ideales <small>desde la anterior</small></th><th>Mínimo</th><th>Máximo</th><th>No siempre va</th><th></th></tr></thead><tbody>' +
+    '<div class="tabla-envoltorio"><table class="tabla-admin tabla-reloj"><thead><tr><th>Orden</th><th>Etapa</th><th>Se cuenta desde</th><th>Minutos ideales</th><th>Mínimo</th><th>Máximo</th><th>No siempre va</th><th></th></tr></thead><tbody>' +
     er.etapas.map(function (e, i) {
       return '<tr data-i="' + i + '"><td class="acciones">' + flechas('er-mover', i, i, n) + '</td>' +
         '<td><input class="er-nombre" data-k="nombre" maxlength="60" value="' + esc(e.nombre) + '" aria-label="Etapa ' + (i + 1) + '"></td>' +
-        (i ? numero(e, i, 'ideal', 'Minutos ideales') + numero(e, i, 'min', 'Mínimo') + numero(e, i, 'max', 'Máximo') : '<td colspan="3"><b>▶ Arranca el reloj</b></td>') +
+        (i ? '<td class="er-desde">' + desdeEditorReloj(i) + '</td>' + numero(e, 'ideal', 'Minutos ideales', '<small class="er-minuto">' + minutoEditorReloj(minutos, i) + '</small>') + numero(e, 'min', 'Mínimo') + numero(e, 'max', 'Máximo') : '<td colspan="4"><b>▶ Arranca el reloj</b></td>') +
         '<td>' + (!i ? '' : i === n - 1 ? '<b>■ Frena el reloj</b>' : '<input type="checkbox" class="er-opcional"' + (e.opcional ? ' checked' : '') + ' aria-label="No siempre va">') + '</td>' +
         '<td><button class="boton chico-b quitar" data-accion="er-quitar" data-i="' + i + '" aria-label="Quitar la etapa">✕</button></td></tr>';
     }).join('') + '</tbody></table></div>' +
@@ -2880,8 +2914,32 @@ function htmlEditorReloj() {
     '<p class="msj-error" id="er-error"></p><button class="boton principal grande" data-accion="er-guardar">Guardar el reloj</button>';
 }
 
+/** Desde dónde se puede contar la etapa i: la anterior, el inicio o una de antes que vaya siempre. */
+function desdeEditorReloj(i) {
+  var x = E.er.etapas, desde = x[i].desde === x[0].clave ? 'INICIO' : x[i].desde;
+  if (i === 1 && (!desde || desde === 'INICIO')) return 'El inicio de la tina';
+  var opciones = [['', 'La etapa anterior'], ['INICIO', 'El inicio de la tina']].concat(x.slice(1, i).filter(function (e) { return !e.opcional; }).map(function (e) { return [e.clave, e.nombre || '(sin nombre)']; }));
+  if (!opciones.some(function (o) { return o[0] === desde; })) opciones.unshift([desde, '⚠ Elegí de nuevo']); // esa etapa se quitó, se movió o ya no va siempre
+  return '<select data-k="desde" aria-label="Se cuenta desde">' + opciones.map(function (o) { return '<option value="' + esc(o[0]) + '"' + (o[0] === desde ? ' selected' : '') + '>' + esc(o[1]) + '</option>'; }).join('') + '</select>';
+}
+
+/** En qué minuto de la tina cae cada etapa si todo sale justo. vacio: cuánto vale una etapa sin minutos. */
+function minutosEditorReloj(vacio) {
+  var x = E.er.etapas, claves = x.map(function (e) { return e.clave; }), r = [];
+  x.forEach(function (e, i) {
+    var b = !e.desde ? i - 1 : e.desde === 'INICIO' ? 0 : claves.indexOf(e.desde);
+    r.push(!i ? 0 : (b >= 0 && b < i ? r[b] : vacio) + (/^\d+$/.test(e.ideal) ? Number(e.ideal) : vacio));
+  });
+  return r;
+}
+
+function minutoEditorReloj(minutos, i) {
+  if (isNaN(minutos[i])) return '';
+  return minutos[i] < minutos[i - 1] ? '<span class="mal">⚠ minuto ' + minutos[i] + ': queda antes que la anterior</span>' : 'minuto ' + minutos[i] + ' de la tina';
+}
+
 function totalEditorReloj() {
-  var suma = E.er.etapas.reduce(function (s, e, i) { return s + (i && /^\d+$/.test(e.ideal) ? Number(e.ideal) : 0); }, 0);
+  var suma = minutosEditorReloj(0).pop() || 0;
   var faltan = E.er.etapas.filter(function (e, i) { return i && !/^\d+$/.test(e.ideal); }).length;
   return duracion(suma) + (faltan ? ' (falta' + (faltan > 1 ? 'n' : '') + ' los minutos de ' + faltan + (faltan > 1 ? ' etapas)' : ' etapa)') : '');
 }
@@ -2900,6 +2958,13 @@ document.addEventListener('input', function (ev) {
   E.er.sucio = true;
   leerEditorReloj();
   document.getElementById('er-total').textContent = totalEditorReloj();
+  var minutos = minutosEditorReloj(NaN);
+  $app.querySelectorAll('.tabla-reloj tr[data-i]').forEach(function (tr) {
+    var i = Number(tr.getAttribute('data-i')), donde = tr.querySelector('.er-desde');
+    if (!i) return;
+    tr.querySelector('.er-minuto').innerHTML = minutoEditorReloj(minutos, i);
+    if (!donde.contains(ev.target)) donde.innerHTML = desdeEditorReloj(i); // por si cambió un nombre o un "no siempre va"
+  });
 });
 
 function enfocarUltimaEtapa() {
@@ -3098,7 +3163,7 @@ var ACCIONES = {
   'poner-motivo': ponerMotivo,
   'reloj-arrancar': arrancarTina,
   'reloj-marcar': marcarEtapa,
-  'er-agregar': function () { leerEditorReloj(); E.er.etapas.push({ id: '', nombre: '', ideal: '', min: '', max: '', opcional: false }); pintarAdmin('reloj'); enfocarUltimaEtapa(); },
+  'er-agregar': function () { leerEditorReloj(); E.er.etapas.push({ id: '', clave: 'nueva-' + Date.now(), nombre: '', desde: '', ideal: '', min: '', max: '', opcional: false }); pintarAdmin('reloj'); enfocarUltimaEtapa(); },
   'er-quitar': function (b) { leerEditorReloj(); E.er.etapas.splice(Number(b.getAttribute('data-i')), 1); E.er.sucio = true; pintarAdmin('reloj'); },
   'er-mover': function (b) {
     leerEditorReloj();

@@ -32,8 +32,12 @@ function desviosDe_(campos, f, motivos) {
     var r = conReloj_(c, f.valores), valor = String(valorParaRango_(c, f.valores)), m = motivos[f.id + '|' + c.id];
     if (m && m.valor !== valor) m = null; // se corrigió el dato: ese motivo ya no vale
     var u = c.tipo === 'hora' ? ' min' : '';
+    // si no se cuenta desde la etapa anterior, se aclara desde cuál
+    var etapas = c.reloj ? etapasDe_(c.reloj, f.valores[CAMPO_QUESO_RELOJ]) : [];
+    var elegida = etapas.some(function (e) { return e.id === c.id && e.desde; });
+    var base = elegida ? etapas.filter(function (e) { return e.id === r.medirDesde; })[0] : null;
     return {
-      campo: c.id, texto: c.etiqueta + ': ' + valor.replace('.', ',') + u + ' (aceptable: ' + rangoTexto_(r) + u + ')',
+      campo: c.id, texto: c.etiqueta + ': ' + valor.replace('.', ',') + u + (base ? ' desde "' + base.nombre + '"' : '') + ' (aceptable: ' + rangoTexto_(r) + u + ')',
       motivo: m ? m.motivo : '', por: m ? m.por : '', el: m ? m.el : ''
     };
   });

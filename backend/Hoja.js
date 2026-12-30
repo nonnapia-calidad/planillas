@@ -145,6 +145,7 @@ function config_() {
   var cache = CacheService.getScriptCache();
   var guardado = leerCacheGrande_(cache, 'config');
   if (guardado) return conectarReloj_(JSON.parse(guardado));
+  cambiosPasteurizador_();
 
   var planillas = leerTabla_(HOJAS.PLANILLAS).map(function (p) {
     return {

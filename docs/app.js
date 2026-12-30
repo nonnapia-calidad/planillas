@@ -267,8 +267,8 @@ function ayudaDeCampo(c, campos) {
     lista: c.varios ? 'elegí a una o más personas' : c.libre ? 'escribilo, o elegilo de los que aparecen' : c.fijas ? 'elegí ' + c.opciones.join(' / ') : 'elegí de la lista'
   }[c.tipo] || 'escribilo';
   var notas = [];
-  var otros = c.grupo ? campos.filter(function (o) { return o.grupo === c.grupo && o.id !== c.id; }).map(function (o) { return o.etiqueta; }) : [];
-  if (otros.length) notas.push('Alcanza con este o ' + otros.join(' o ') + '.');
+  var otros = c.grupo ? campos.filter(function (o) { return o.grupo === c.grupo && o.id !== c.id; }).map(tituloColumna) : [];
+  if (otros.length) notas.push('Se puede completar junto con ' + otros.join(' y ') + '. Al menos uno es obligatorio.');
   else if (!c.obligatorio) notas.push('Es opcional.');
   if (c.valorInicial === 'operador') notas.push('Ya viene tu nombre; si no corresponde, cambialo.');
   if (c.mostrarSi) notas.push('Solo se completa en algunos casos: si está gris, no va.');
@@ -1778,12 +1778,11 @@ function filaTieneDatos(tr, campos) {
   });
 }
 
-/** Texto chico bajo el título de la columna: "(opcional)" o, si es de un grupo "Uno de", con qué otros campos se alterna. */
+/** Texto chico bajo el título de la columna: "(opcional)" o, si es de un grupo "Uno de", que hace falta al menos uno. */
 function notaObligatorio(c, campos) {
   if (c.grupo) {
-    var otros = campos.filter(function (o) { return o.grupo === c.grupo && o.id !== c.id; })
-      .map(function (o) { return o.etiqueta; });
-    return otros.length ? ' <span class="opcional">(o ' + esc(otros.join(' o ')) + ')</span>' : '';
+    var n = campos.filter(function (o) { return o.grupo === c.grupo; }).length;
+    return n > 1 ? ' <span class="opcional">(al menos uno de los ' + (n === 2 ? 'dos' : n) + ')</span>' : '';
   }
   return c.obligatorio ? '' : ' <span class="opcional">(opcional)</span>';
 }
@@ -1794,7 +1793,7 @@ function faltanGrupos(campos, valores) {
   campos.forEach(function (c) {
     if (!c.grupo) return;
     if (!grupos[c.grupo]) { grupos[c.grupo] = { etiquetas: [], alguno: false }; orden.push(c.grupo); }
-    grupos[c.grupo].etiquetas.push(c.etiqueta);
+    grupos[c.grupo].etiquetas.push(tituloColumna(c));
     if (valores[c.id]) grupos[c.grupo].alguno = true;
   });
   return orden.filter(function (g) { return !grupos[g].alguno; }).map(function (g) { return grupos[g].etiquetas; });

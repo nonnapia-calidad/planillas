@@ -50,6 +50,23 @@ function cambiosTinas_() {
   props.setProperty('CAMBIO_TINAS_V47', 'hecho');
 }
 
+/**
+ * Cambio de v50 en Pasteurización, una sola vez y sola (la llama config_): la válvula y la fosfatasa se pueden completar
+ * en la misma fila, al menos una de las dos. "Control" se da de baja. No borra columnas ni datos.
+ */
+function cambiosPasteurizador_() {
+  var props = PropertiesService.getScriptProperties();
+  if (props.getProperty('CAMBIO_PASTEURIZADOR_V50')) return;
+  var de = {};
+  leerTabla_(HOJAS.CAMPOS).forEach(function (f) { if (texto_(f['ID planilla']) === 'R006') de[texto_(f['ID campo'])] = f; });
+  if (!de.control || !de.funciona || !de.fosfatasa) return;
+  var sh = hoja_(HOJAS.CAMPOS), mc = asegurarColumnas_(sh, CABECERAS[HOJAS.CAMPOS]);
+  // primero las dos columnas y al final "Control": así nunca queda una columna que dependa de algo dado de baja
+  ['funciona', 'fosfatasa'].forEach(function (id) { escribirCampos_(sh, mc, de[id]._fila, { 'Obligatorio': 'Uno de: control', 'Mostrar si': '' }); });
+  escribirCampos_(sh, mc, de.control._fila, { 'Activo': 'NO' });
+  props.setProperty('CAMBIO_PASTEURIZADOR_V50', 'hecho');
+}
+
 function accAdminConfig_() {
   cambiosTinas_();
   borrarCache_();

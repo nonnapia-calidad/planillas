@@ -285,26 +285,7 @@ function funesilPorTambo_(desde, hasta) {
 /* ---------- Carpeta y PDF ---------- */
 
 /** Carpeta "Planillas Nonna Pía - Informes a tamberos/aaaa-mm-dd". */
-function carpetaInformes_(fecha) { return subcarpeta_('CARPETA_INFORMES_TAMBEROS', 'Informes a tamberos', fecha); }
-
-/** Carpeta "Planillas Nonna Pía - <nombre>/<sub>"; las crea si faltan. Se recuerda por su id: se puede mover a otra carpeta del Drive. */
-function subcarpeta_(propiedad, nombre, sub) {
-  var props = PropertiesService.getScriptProperties();
-  var raiz = null;
-  var id = props.getProperty(propiedad);
-  if (id) {
-    try {
-      raiz = Drive.Files.get(id, { fields: 'id,name,trashed' });
-      if (raiz.trashed) raiz = null;
-    } catch (e) { raiz = null; }
-  }
-  if (!raiz) {
-    raiz = Drive.Files.create({ name: AJUSTES.APP_NOMBRE + ' - ' + nombre, mimeType: TIPO_CARPETA }, null, { fields: 'id,name' });
-    props.setProperty(propiedad, raiz.id);
-  }
-  var hay = driveBuscar_(sub, raiz.id, TIPO_CARPETA);
-  return hay[0] || Drive.Files.create({ name: sub, mimeType: TIPO_CARPETA, parents: [raiz.id] }, null, { fields: 'id,name' });
-}
+function carpetaInformes_(fecha) { return subcarpeta_('CARPETA_INFORMES_TAMBEROS', 'Informes a tamberos', fecha, true); }
 
 function sumarDias_(clave, n) {
   var d = claveADate_(clave);

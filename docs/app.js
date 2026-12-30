@@ -1051,11 +1051,16 @@ function marcarHora(b) {
       mostrarAlertas(r);
     }).catch(function (err) {
       soltar(); b.disabled = false; b.textContent = '⏱ ' + c.etiqueta;
-      if (err.codigo === 'OPERADOR') return identificar(function () { marcarHora(b); });
-      if (err.codigo === 'SESION' || err.codigo === 'DENEGADO') return manejarError(err);
-      mensajeModal('No se pudo guardar la hora', err.message, 'texto-error');
+      falloHora(err, function () { marcarHora(b); });
     });
   });
+}
+
+/** No se pudo guardar una hora. deNuevo: qué repetir si solo faltaba identificarse. */
+function falloHora(err, deNuevo) {
+  if (err.codigo === 'OPERADOR') return identificar(deNuevo);
+  if (err.codigo === 'SESION' || err.codigo === 'DENEGADO') return manejarError(err);
+  mensajeModal('No se pudo guardar la hora', err.message, 'texto-error');
 }
 
 /** Muestra la planilla actualizada sin moverse del lugar de la tabla en el que se estaba. */
@@ -1284,9 +1289,7 @@ function marcarEtapa(b) {
       mostrarAlertas(r);
     }).catch(function (err) {
       pintarRelojes();
-      if (err.codigo === 'OPERADOR') return identificar(function () { marcarEtapa(b); });
-      if (err.codigo === 'SESION' || err.codigo === 'DENEGADO') return manejarError(err);
-      mensajeModal('No se pudo guardar la hora', err.message, 'texto-error');
+      falloHora(err, function () { marcarEtapa(b); });
     });
   });
 }
@@ -1989,23 +1992,17 @@ function marcarCambio(cont) {
   recalcular();
 }
 
-function agregarLinea(b) {
-  var cont = b.parentNode.querySelector('.det-lineas');
-  cont.insertAdjacentHTML('beforeend', lineaDetalleHtml(null, true));
+/** Agrega un renglón vacío al final y deja listo su primer casillero. */
+function agregarRenglon(cont, html) {
+  cont.insertAdjacentHTML('beforeend', html);
   var nueva = cont.lastElementChild;
   nueva.querySelectorAll('.segmentado').forEach(pintarSegmentado);
   var primero = nueva.querySelector('.ctl');
   if (primero && primero.focus) primero.focus();
 }
 
-function agregarALista() {
-  var tbody = $app.querySelector('.tabla-lista tbody');
-  tbody.insertAdjacentHTML('beforeend', lineaListaHtml(null, true));
-  var nueva = tbody.lastElementChild;
-  nueva.querySelectorAll('.segmentado').forEach(pintarSegmentado);
-  var primero = nueva.querySelector('.ctl');
-  if (primero && primero.focus) primero.focus();
-}
+function agregarLinea(b) { agregarRenglon(b.parentNode.querySelector('.det-lineas'), lineaDetalleHtml(null, true)); }
+function agregarALista() { agregarRenglon($app.querySelector('.tabla-lista tbody'), lineaListaHtml(null, true)); }
 
 function quitarLinea(b) {
   var linea = b.closest('.det-linea, .lis-linea');
@@ -2319,38 +2316,24 @@ function pintarAdmin(pestana) {
   var a = E.admin;
   var tabs = '<div class="pestanas">' + [['personas', '👥 Personas'], ['tablets', '📱 Tablets'], ['planillas', '📋 Planillas'], ['listas', '📝 Listas'], ['reloj', '⏱ Reloj de tina'], ['informes', '📄 Informe a tamberos'], ['semanal', '🧀 Producción semanal'], ['copias', '📁 Copias en PDF']]
     .map(function (t) { return '<button class="' + (pestana === t[0] ? 'activa' : '') + '" data-accion="admin-tab" data-tab="' + t[0] + '">' + t[1] + '</button>'; }).join('') + '</div>';
+  // trae los datos de la pestaña y la vuelve a dibujar
+  var traer = function (accion, datos, guardar) {
+    $app.innerHTML = '<section class="admin"><h2>Administración</h2>' + tabs + '<div class="cargando"><div class="ruedita"></div>Cargando…</div></section>';
+    E.adminTab = pestana;
+    api(accion, datos).then(function (d) { guardar(d); pintarAdmin(pestana); }).catch(manejarError);
+  };
   var cuerpo;
   if (pestana === 'planillas' || pestana === 'listas' || pestana === 'reloj') {
-    if (!E.config) {
-      $app.innerHTML = '<section class="admin"><h2>Administración</h2>' + tabs + '<div class="cargando"><div class="ruedita"></div>Cargando…</div></section>';
-      E.adminTab = pestana;
-      api('adminConfig').then(function (c) { E.config = c; pintarAdmin(pestana); }).catch(manejarError);
-      return;
-    }
+    if (!E.config) return traer('adminConfig', {}, function (c) { E.config = c; });
     cuerpo = pestana === 'planillas' ? (E.editCampos ? htmlCampos(E.editCampos) : htmlPlanillas()) : pestana === 'reloj' ? htmlEditorReloj() : htmlListas();
   } else if (pestana === 'informes') {
-    if (!E.inf) {
-      $app.innerHTML = '<section class="admin"><h2>Administración</h2>' + tabs + '<div class="cargando"><div class="ruedita"></div>Cargando…</div></section>';
-      E.adminTab = pestana;
-      api('adminInformeTamberos').then(function (d) { E.inf = { datos: d, archivo: '', filas: null, resultado: null }; pintarAdmin(pestana); }).catch(manejarError);
-      return;
-    }
+    if (!E.inf) return traer('adminInformeTamberos', {}, function (d) { E.inf = { datos: d, archivo: '', filas: null, resultado: null }; });
     cuerpo = htmlInformes();
   } else if (pestana === 'semanal') {
-    if (!E.sem) {
-      $app.innerHTML = '<section class="admin"><h2>Administración</h2>' + tabs + '<div class="cargando"><div class="ruedita"></div>Cargando…</div></section>';
-      E.adminTab = pestana;
-      api('adminProduccionSemanal', { fecha: E.semFecha || '' }).then(function (d) { E.sem = d; pintarAdmin(pestana); }).catch(manejarError);
-      return;
-    }
+    if (!E.sem) return traer('adminProduccionSemanal', { fecha: E.semFecha || '' }, function (d) { E.sem = d; });
     cuerpo = htmlSemanal(E.sem);
   } else if (pestana === 'copias') {
-    if (!E.copias) {
-      $app.innerHTML = '<section class="admin"><h2>Administración</h2>' + tabs + '<div class="cargando"><div class="ruedita"></div>Cargando…</div></section>';
-      E.adminTab = pestana;
-      api('adminCopiasPdf').then(function (d) { E.copias = d; pintarAdmin(pestana); esperarCopias(); }).catch(manejarError);
-      return;
-    }
+    if (!E.copias) return traer('adminCopiasPdf', {}, function (d) { E.copias = d; esperarCopias(); });
     cuerpo = htmlCopias(E.copias);
   } else if (pestana === 'personas') {
     cuerpo = '<p>Cada persona se identifica en las tablets con su nombre y su PIN. Los administradores además entran con su email de Google desde su PC o celular.</p>' +

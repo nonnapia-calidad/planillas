@@ -26,31 +26,6 @@ function listaFija_(nombre) {
 }
 
 /**
- * Cambio de v47 en la planilla de tinas, una sola vez, al entrar a Administración: termina en el pH de bajada de masa
- * (pH y Hora de hilado se dan de baja: van a ir en otra planilla) y suma el lote después del tipo de queso.
- * No borra columnas ni datos. Después se maneja todo desde Campos.
- */
-function cambiosTinas_() {
-  var props = PropertiesService.getScriptProperties();
-  if (props.getProperty('CAMBIO_TINAS_V47')) return;
-  var sh = hoja_(HOJAS.CAMPOS), mc = asegurarColumnas_(sh, CABECERAS[HOJAS.CAMPOS]);
-  var filas = leerTabla_(HOJAS.CAMPOS).filter(function (f) { return texto_(f['ID planilla']) === PLANILLA_RELOJ; });
-  var queso = filas.filter(function (f) { return texto_(f['ID campo']) === CAMPO_QUESO_RELOJ; })[0];
-  if (!queso) return;
-  filas.forEach(function (f) {
-    if (['ph_hilado', 'hora_hilado'].indexOf(texto_(f['ID campo'])) >= 0) escribirCampos_(sh, mc, f._fila, { 'Activo': 'NO' });
-  });
-  // si ya le agregaron un lote a mano, queda ese
-  if (!filas.some(function (f) { return nivelCampo_(f['Nivel']) === 'fila' && /^lote/i.test(texto_(f['Etiqueta'])); })) {
-    agregarFila_(sh, mc, {
-      'ID planilla': PLANILLA_RELOJ, 'ID campo': 'lote_queso', 'Etiqueta': 'Lote del queso', 'Tipo': 'texto', 'Obligatorio': 'NO',
-      'Nivel': 'Fila', 'Activo': 'SÍ', 'Orden': (Number(queso['Orden']) || 0) + 0.5
-    });
-  }
-  props.setProperty('CAMBIO_TINAS_V47', 'hecho');
-}
-
-/**
  * Cambio de v50 en Pasteurización, una sola vez y sola (la llama config_): la válvula y la fosfatasa se pueden completar
  * en la misma fila, al menos una de las dos. "Control" se da de baja. No borra columnas ni datos.
  */
@@ -68,7 +43,6 @@ function cambiosPasteurizador_() {
 }
 
 function accAdminConfig_() {
-  cambiosTinas_();
   borrarCache_();
   var cfg = config_();
   // también las listas que ya usa algún campo pero todavía están vacías

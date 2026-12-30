@@ -132,26 +132,31 @@ function copiasImprimiblesDe_(desde, hasta, hechosDesde) {
  */
 var TIPO_CARPETA = 'application/vnd.google-apps.folder';
 
-/** Carpeta del mes dentro de la carpeta de copias. Si no existe: la crea (crear = true) o devuelve null. */
-function carpetaDelMes_(mes, crear) {
+/** Carpeta "Planillas Nonna Pía - <nombre>". Se recuerda por su id: se puede mover a otra carpeta del Drive. Si no existe: la crea (crear = true) o devuelve null. */
+function carpetaRaiz_(propiedad, nombre, crear) {
   var props = PropertiesService.getScriptProperties();
-  var raiz = null;
-  var id = props.getProperty('CARPETA_COPIAS_PDF');
+  var id = props.getProperty(propiedad);
   if (id) {
     try {
-      raiz = Drive.Files.get(id, { fields: 'id,name,trashed' });
-      if (raiz.trashed) raiz = null;
-    } catch (e) { raiz = null; }
+      var c = Drive.Files.get(id, { fields: 'id,name,trashed' });
+      if (!c.trashed) return c;
+    } catch (e) { /* ya no está: se crea de nuevo */ }
   }
-  if (!raiz && !crear) return null;
-  if (!raiz) {
-    raiz = Drive.Files.create({ name: AJUSTES.APP_NOMBRE + ' - Copias imprimibles', mimeType: TIPO_CARPETA }, null, { fields: 'id,name' });
-    props.setProperty('CARPETA_COPIAS_PDF', raiz.id);
-  }
-  var hay = driveBuscar_(mes, raiz.id, TIPO_CARPETA);
-  if (hay.length || !crear) return hay[0] || null;
-  return Drive.Files.create({ name: mes, mimeType: TIPO_CARPETA, parents: [raiz.id] }, null, { fields: 'id,name' });
+  if (!crear) return null;
+  var nueva = Drive.Files.create({ name: AJUSTES.APP_NOMBRE + ' - ' + nombre, mimeType: TIPO_CARPETA }, null, { fields: 'id,name' });
+  props.setProperty(propiedad, nueva.id);
+  return nueva;
 }
+
+/** Carpeta "Planillas Nonna Pía - <nombre>/<sub>"; si faltan, las crea (crear = true) o devuelve null. */
+function subcarpeta_(propiedad, nombre, sub, crear) {
+  var raiz = carpetaRaiz_(propiedad, nombre, crear);
+  if (!raiz) return null;
+  return driveBuscar_(sub, raiz.id, TIPO_CARPETA)[0] ||
+    (crear ? Drive.Files.create({ name: sub, mimeType: TIPO_CARPETA, parents: [raiz.id] }, null, { fields: 'id,name' }) : null);
+}
+
+function carpetaDelMes_(mes, crear) { return subcarpeta_('CARPETA_COPIAS_PDF', 'Copias imprimibles', mes, crear); }
 
 /** Archivos (o carpetas) con ese nombre dentro de una carpeta, sin los de la papelera. */
 function driveBuscar_(nombre, carpetaId, tipo, creadoDesde) {

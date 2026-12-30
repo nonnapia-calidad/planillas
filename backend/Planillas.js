@@ -180,6 +180,126 @@ function accAbrirPlanilla_(p, ses) {
 
 /* ---------- Guardar ---------- */
 
+/** Ejecuta fn; si corta con un mensaje para el usuario, lo suma a la lista en vez de frenar: así se avisan todos los errores juntos. */
+function juntarErrores_(errores, fn) {
+  try {
+    fn();
+  } catch (err) {
+    if (!err.esUsuario) throw err;
+    errores.push(err.message);
+  }
+}
+
+/**
+ * Controla una fila de la pantalla (sin escribir nada) y la deja en g.nuevas, g.cambios o g.anulaciones. Corta con un error si algo no va.
+ * g: lo que se está guardando (lo arma accGuardarPlanilla_).
+ */
+function revisarFila_(g, f, nombreFila) {
+  var pl = g.ctx.pl, camposFila = g.camposFila;
+  var previa = f.id ? g.porId[String(f.id)] : null;
+  if (f.id && !previa) throw errorUsuario_(nombreFila + ': ese registro ya no está en esta fecha. Recargá la planilla.');
+  var anteriores = previa ? filaParaCliente_(previa, g.mc.mapa, pl, camposFila) : null;
+  if (previa && String(f.marca) !== String(anteriores.marca)) {
+    throw errorUsuario_(nombreFila + ': otra persona lo modificó recién. Recargá la planilla para ver el cambio.', 'CONFLICTO');
+  }
+  if (f.anular) {
+    if (!previa || !puedeAnular_(anteriores, g.ctx)) {
+      throw errorUsuario_(nombreFila + ': no podés anular este registro.');
+    }
+    g.anulaciones.push({ previa: previa, anteriores: anteriores, nombreFila: nombreFila });
+    return;
+  }
+  var valoresAntes = anteriores ? anteriores.valores : {};
+  var limpio = normalizarValores_(g.cfg, camposFila, f.valores || {}, nombreFila, valoresAntes);
+  var det = g.camposDet.length && (f.detalle || !previa) ? revisarDetalle_(g, f, anteriores, nombreFila) : null;
+  // Valores calculados: no se escriben, se calculan
+  camposFila.forEach(function (c) {
+    if (!c.vieneDe) return;
+    if (c.vieneDe.indexOf('detalle.') === 0) {
+      limpio[c.id] = det ? calcularDesdeDetalle_(c, det.limpias) : (anteriores ? anteriores.valores[c.id] : '');
+    } else {
+      var v = (g.calculados[c.id] || {})[nombreFila.toLowerCase()];
+      limpio[c.id] = v === undefined ? '' : v;
+    }
+  });
+  controlarHoras_(camposFila, limpio, valoresAntes, g.op, g.ses, nombreFila);
+  controlarFirmas_(camposFila, limpio, valoresAntes, g.op, g.ses, nombreFila);
+  if (previa) {
+    if (!puedeEditar_(anteriores, g.ctx) && ((det && det.cambia) || !soloCompleta_(camposFila, anteriores, limpio, g.ctx))) {
+      throw errorUsuario_(nombreFila + ': ' + (!g.ctx.abierto ? 'ese día está cerrado.' : 'no podés modificar este registro (lo cargó ' + anteriores.creadoPor + ').'));
+    }
+    g.cambios.push({ previa: previa, anteriores: anteriores, limpio: limpio, nombreFila: nombreFila, det: det });
+    return;
+  }
+  var item = pl.forma === 'por_item' ? itemNuevo_(g, nombreFila) : '';
+  if (pl.forma === 'control') {
+    // Lista de control: un solo registro por día (si dos tablets la completan a la vez, el segundo tiene que recargar).
+    var hecha = g.existentes.filter(function (e) { return texto_(e.valores[g.mc.mapa['Estado']]) !== 'Anulado'; })[0];
+    if (hecha || g.nuevas.length) {
+      throw errorUsuario_('Esta lista ya fue completada ese día' + (hecha ? ' por ' + texto_(hecha.valores[g.mc.mapa['Creado por']]) : '') +
+        '. Recargá la planilla para verla.', 'CONFLICTO');
+    }
+  }
+  if (g.marcar) limpio[g.marcar.campo.id] = g.marcar.hora; // hora con botón en un registro nuevo
+  g.nuevas.push({ item: item, limpio: limpio, nombreFila: nombreFila, det: det, id: generarId_() });
+}
+
+/** Líneas de adentro de una fila (ej. los tambos del camión). */
+function revisarDetalle_(g, f, anteriores, nombreFila) {
+  var pl = g.ctx.pl, campos = g.camposDet;
+  var existentes = anteriores ? (g.detPorPadre[anteriores.id] || []) : [];
+  var nd = normalizarLineas_(g.cfg, campos, f.detalle || [], nombreFila + ', ' + pl.nombreDetalle.toLowerCase(), existentes);
+  if (nd.errores.length) throw errorUsuario_(nd.errores.join('; '));
+  if (!nd.limpias.length && campos.some(function (c) { return c.obligatorio; })) {
+    var principal = campos.filter(function (c) { return c.tipo === 'lista'; })[0] || campos[0];
+    throw errorUsuario_(nombreFila + ': cargá al menos un ' + principal.etiqueta.toLowerCase() + ' en "' + pl.nombreDetalle + '".');
+  }
+  return { existentes: existentes, limpias: nd.limpias, cambia: lineasCambian_(campos, existentes, nd.limpias) };
+}
+
+/** Planillas con un renglón fijo por ítem (ej. un tambo): el ítem tiene que estar en la lista y no haberse cargado ya ese día. */
+function itemNuevo_(g, nombreFila) {
+  var item = g.activos.filter(function (a) { return a.toLowerCase() === nombreFila.toLowerCase(); })[0];
+  if (!item) throw errorUsuario_(nombreFila + ': no está en la lista de ' + g.ctx.pl.listaBase + ' (o fue dado de baja).');
+  var ya = g.porItem[item.toLowerCase()];
+  if (ya) {
+    throw errorUsuario_(item + ': ya fue cargado ese día por ' + texto_(ya.valores[g.mc.mapa['Creado por']]) +
+      '. Recargá la planilla para verlo.', 'CONFLICTO');
+  }
+  g.porItem[item.toLowerCase()] = { valores: [] };
+  return item;
+}
+
+/** Datos del día: los controla y devuelve lo que hace falta para escribirlos. */
+function revisarEncabezado_(cfg, ctx, campos, pedido) {
+  var etiquetas = campos.map(function (c) { return c.etiqueta; });
+  var sh = hojaRegistros_(ctx.pl.hoja + '_Encabezado', etiquetas);
+  var mc = asegurarColumnas_(sh, ['ID', 'Fecha'].concat(etiquetas, COLS_AUDITORIA));
+  var previa = filasDeFecha_(sh, mc.mapa, ctx.clave)[0] || null;
+  var anteriores = previa ? filaParaCliente_(previa, mc.mapa, null, campos) : null;
+  var limpio = normalizarValores_(cfg, campos, pedido.valores || {}, 'Datos del día', anteriores ? anteriores.valores : {});
+  if (!ctx.abierto) throw errorUsuario_('Los datos de ese día están cerrados.');
+  if (anteriores && String(pedido.marca) !== String(anteriores.marca)) {
+    throw errorUsuario_('Otra persona modificó los datos del día recién. Recargá la planilla.', 'CONFLICTO');
+  }
+  return { sh: sh, mc: mc, previa: previa, anteriores: anteriores, limpio: limpio };
+}
+
+/** Lista del día (ej. insumos de la R-008): la controla y devuelve lo que hace falta para escribirla. */
+function revisarLista_(cfg, ctx, campos, pedido) {
+  var pl = ctx.pl;
+  if (!ctx.abierto) throw errorUsuario_('Ese día está cerrado.');
+  var sl = leerSublista_(pl, 'lista', campos, ctx.clave);
+  if (String(pedido.marca) !== String(marcaLista_(sl.lineas))) {
+    throw errorUsuario_('Otra persona cambió "' + pl.nombreLista + '" recién. Recargá la planilla.', 'CONFLICTO');
+  }
+  var vivas = sl.lineas.filter(function (l) { return l.estado !== 'Anulado'; });
+  var nl = normalizarLineas_(cfg, campos, pedido.lineas || [], pl.nombreLista, vivas);
+  if (nl.errores.length) throw errorUsuario_(nl.errores.join('; '));
+  if (pl.id === PLANILLA_PRODUCCION) revisarFechasSalida_(nl.limpias);
+  return { h: { sh: sl.sh, mc: sl.mc }, existentes: vivas, limpias: nl.limpias };
+}
+
 /** marcar (uso interno, lo manda accMarcarHora_): { campo, hora } que se agrega al registro nuevo. */
 function accGuardarPlanilla_(p, ses, marcar) {
   var cfg = config_();
@@ -226,125 +346,20 @@ function accGuardarPlanilla_(p, ses, marcar) {
       hD = { sh: sd.sh, mc: sd.mc };
       sd.lineas.forEach(function (l) { if (l.estado !== 'Anulado') (detPorPadre[l.padre] = detPorPadre[l.padre] || []).push(l); });
     }
-    var campoItemDet = camposDet.filter(function (c) { return c.tipo === 'lista'; })[0] || camposDet[0];
 
-    var nuevas = [], cambios = [], anulaciones = [];
+    var g = {
+      cfg: cfg, ctx: ctx, op: op, ses: ses, marcar: marcar, camposFila: camposFila, camposDet: camposDet, mc: mc, existentes: existentes,
+      porId: porId, porItem: porItem, activos: activos, detPorPadre: detPorPadre, calculados: calculados, nuevas: [], cambios: [], anulaciones: []
+    };
     (p.filas || []).forEach(function (f, i) {
-      var nombreFila = texto_(f.item) || 'Registro ' + (i + 1);
-      try {
-        var previa = f.id ? porId[String(f.id)] : null;
-        if (f.id && !previa) throw errorUsuario_(nombreFila + ': ese registro ya no está en esta fecha. Recargá la planilla.');
-        var anteriores = previa ? filaParaCliente_(previa, mc.mapa, pl, camposFila) : null;
-        if (previa && String(f.marca) !== String(anteriores.marca)) {
-          throw errorUsuario_(nombreFila + ': otra persona lo modificó recién. Recargá la planilla para ver el cambio.', 'CONFLICTO');
-        }
-        if (f.anular) {
-          if (!previa || !puedeAnular_(anteriores, ctx)) {
-            throw errorUsuario_(nombreFila + ': no podés anular este registro.');
-          }
-          anulaciones.push({ previa: previa, anteriores: anteriores, nombreFila: nombreFila });
-          return;
-        }
-        var limpio = normalizarValores_(cfg, camposFila, f.valores || {}, nombreFila, anteriores ? anteriores.valores : {});
-        // Detalle de la fila (ej. los tambos del camión)
-        var det = null;
-        if (camposDet.length && (f.detalle || !previa)) {
-          var existentesDet = previa ? (detPorPadre[anteriores.id] || []) : [];
-          var nd = normalizarLineas_(cfg, camposDet, f.detalle || [], nombreFila + ', ' + pl.nombreDetalle.toLowerCase(), existentesDet);
-          if (nd.errores.length) throw errorUsuario_(nd.errores.join('; '));
-          if (!nd.limpias.length && camposDet.some(function (c) { return c.obligatorio; })) {
-            throw errorUsuario_(nombreFila + ': cargá al menos un ' + campoItemDet.etiqueta.toLowerCase() + ' en "' + pl.nombreDetalle + '".');
-          }
-          det = { existentes: existentesDet, limpias: nd.limpias, cambia: lineasCambian_(camposDet, existentesDet, nd.limpias) };
-        }
-        // Valores calculados: no se escriben, se calculan
-        camposFila.forEach(function (c) {
-          if (!c.vieneDe) return;
-          if (c.vieneDe.indexOf('detalle.') === 0) {
-            limpio[c.id] = det ? calcularDesdeDetalle_(c, det.limpias) : (anteriores ? anteriores.valores[c.id] : '');
-          } else {
-            var v = (calculados[c.id] || {})[nombreFila.toLowerCase()];
-            limpio[c.id] = v === undefined ? '' : v;
-          }
-        });
-        controlarHoras_(camposFila, limpio, anteriores ? anteriores.valores : {}, op, ses, nombreFila);
-        controlarFirmas_(camposFila, limpio, anteriores ? anteriores.valores : {}, op, ses, nombreFila);
-        if (previa) {
-          var puede = puedeEditar_(anteriores, ctx);
-          if (!puede && ((det && det.cambia) || !soloCompleta_(camposFila, anteriores, limpio, ctx))) {
-            throw errorUsuario_(nombreFila + ': ' + (!abierto ? 'ese día está cerrado.' : 'no podés modificar este registro (lo cargó ' + anteriores.creadoPor + ').'));
-          }
-          cambios.push({ previa: previa, anteriores: anteriores, limpio: limpio, nombreFila: nombreFila, det: det });
-        } else {
-          var item = '';
-          if (pl.forma === 'por_item') {
-            item = activos.filter(function (a) { return a.toLowerCase() === nombreFila.toLowerCase(); })[0];
-            if (!item) throw errorUsuario_(nombreFila + ': no está en la lista de ' + pl.listaBase + ' (o fue dado de baja).');
-            var ya = porItem[item.toLowerCase()];
-            if (ya) {
-              throw errorUsuario_(item + ': ya fue cargado ese día por ' + texto_(ya.valores[mc.mapa['Creado por']]) +
-                '. Recargá la planilla para verlo.', 'CONFLICTO');
-            }
-            porItem[item.toLowerCase()] = { valores: [] };
-          }
-          if (pl.forma === 'control') {
-            // Lista de control: un solo registro por día (si dos tablets la completan a la vez, el segundo tiene que recargar).
-            var hecha = existentes.filter(function (e) { return texto_(e.valores[mc.mapa['Estado']]) !== 'Anulado'; })[0];
-            if (hecha || nuevas.length) {
-              throw errorUsuario_('Esta lista ya fue completada ese día' + (hecha ? ' por ' + texto_(hecha.valores[mc.mapa['Creado por']]) : '') +
-                '. Recargá la planilla para verla.', 'CONFLICTO');
-            }
-          }
-          if (marcar) limpio[marcar.campo.id] = marcar.hora; // hora con botón en un registro nuevo
-          nuevas.push({ item: item, limpio: limpio, nombreFila: nombreFila, det: det, id: generarId_() });
-        }
-      } catch (err) {
-        if (!err.esUsuario) throw err;
-        errores.push(err.message);
-      }
+      juntarErrores_(errores, function () { revisarFila_(g, f, texto_(f.item) || 'Registro ' + (i + 1)); });
     });
+    var nuevas = g.nuevas, cambios = g.cambios, anulaciones = g.anulaciones;
 
-    /* --- encabezado (ej. Observaciones del día) --- */
-    var enc = null;
-    if (camposEnc.length && p.encabezado) {
-      var shE = hojaRegistros_(pl.hoja + '_Encabezado', camposEnc.map(function (c) { return c.etiqueta; }));
-      var mcE = asegurarColumnas_(shE, ['ID', 'Fecha'].concat(camposEnc.map(function (c) { return c.etiqueta; }), COLS_AUDITORIA));
-      var previaE = filasDeFecha_(shE, mcE.mapa, clave)[0] || null;
-      try {
-        var antE = previaE ? filaParaCliente_(previaE, mcE.mapa, null, camposEnc) : null;
-        var limpioE = normalizarValores_(cfg, camposEnc, p.encabezado.valores || {}, 'Datos del día', antE ? antE.valores : {});
-        if (!abierto) throw errorUsuario_('Los datos de ese día están cerrados.');
-        if (antE) {
-          if (String(p.encabezado.marca) !== String(antE.marca)) {
-            throw errorUsuario_('Otra persona modificó los datos del día recién. Recargá la planilla.', 'CONFLICTO');
-          }
-        }
-        enc = { sh: shE, mc: mcE, previa: previaE, anteriores: antE, limpio: limpioE };
-      } catch (err) {
-        if (!err.esUsuario) throw err;
-        errores.push(err.message);
-      }
-    }
-
-    /* --- lista del día (ej. insumos de la R-008) --- */
-    var lis = null;
-    if (camposLis.length && p.lista) {
-      try {
-        if (!abierto) throw errorUsuario_('Ese día está cerrado.');
-        var sl = leerSublista_(pl, 'lista', camposLis, clave);
-        if (String(p.lista.marca) !== String(marcaLista_(sl.lineas))) {
-          throw errorUsuario_('Otra persona cambió "' + pl.nombreLista + '" recién. Recargá la planilla.', 'CONFLICTO');
-        }
-        var vivasL = sl.lineas.filter(function (l) { return l.estado !== 'Anulado'; });
-        var nl = normalizarLineas_(cfg, camposLis, p.lista.lineas || [], pl.nombreLista, vivasL);
-        if (nl.errores.length) throw errorUsuario_(nl.errores.join('; '));
-        if (pl.id === PLANILLA_PRODUCCION) revisarFechasSalida_(nl.limpias);
-        lis = { h: { sh: sl.sh, mc: sl.mc }, existentes: vivasL, limpias: nl.limpias };
-      } catch (err) {
-        if (!err.esUsuario) throw err;
-        errores.push(err.message);
-      }
-    }
+    /* --- datos del día (ej. Observaciones) y lista del día (ej. insumos de la R-008) --- */
+    var enc = null, lis = null;
+    if (camposEnc.length && p.encabezado) juntarErrores_(errores, function () { enc = revisarEncabezado_(cfg, ctx, camposEnc, p.encabezado); });
+    if (camposLis.length && p.lista) juntarErrores_(errores, function () { lis = revisarLista_(cfg, ctx, camposLis, p.lista); });
 
     if (pl.vista === VISTA_MAPA_SALADO && nuevas.length) controlarPiletas_(pl, camposFila, nuevas, errores);
 

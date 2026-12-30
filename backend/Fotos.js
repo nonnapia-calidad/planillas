@@ -32,7 +32,7 @@ function accSubirFoto_(p, ses) {
   var ahora = new Date();
   var candado = tomarCandado_(); // que dos tablets no creen la misma carpeta a la vez
   try {
-    var carpeta = subcarpeta_('CARPETA_FOTOS', 'Fotos', Utilities.formatDate(ahora, zona_(), 'yyyy-MM'));
+    var carpeta = subcarpeta_('CARPETA_FOTOS', 'Fotos', Utilities.formatDate(ahora, zona_(), 'yyyy-MM'), true);
   } finally { candado.releaseLock(); }
   var nombre = [Utilities.formatDate(ahora, zona_(), 'yyyy-MM-dd HH.mm.ss'), ctx.pl.nombre, texto_(p.detalle).replace(/[\\\/\r\n]/g, ' ').slice(0, 60), ctx.op.nombre]
     .filter(String).join(' - ') + '.jpg';

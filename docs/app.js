@@ -2318,7 +2318,7 @@ function abrirAdmin(pestana) {
 function pintarAdmin(pestana) {
   pintarEncabezado();
   var a = E.admin;
-  var tabs = '<div class="pestanas">' + [['personas', '👥 Personas'], ['tablets', '📱 Tablets'], ['planillas', '📋 Planillas'], ['listas', '📝 Listas'], ['reloj', '⏱ Reloj de tina'], ['informes', '📄 Informe a tamberos'], ['semanal', '🧀 Producción semanal']]
+  var tabs = '<div class="pestanas">' + [['personas', '👥 Personas'], ['tablets', '📱 Tablets'], ['planillas', '📋 Planillas'], ['listas', '📝 Listas'], ['reloj', '⏱ Reloj de tina'], ['informes', '📄 Informe a tamberos'], ['semanal', '🧀 Producción semanal'], ['copias', '📁 Copias en PDF']]
     .map(function (t) { return '<button class="' + (pestana === t[0] ? 'activa' : '') + '" data-accion="admin-tab" data-tab="' + t[0] + '">' + t[1] + '</button>'; }).join('') + '</div>';
   var cuerpo;
   if (pestana === 'planillas' || pestana === 'listas' || pestana === 'reloj') {
@@ -2345,6 +2345,14 @@ function pintarAdmin(pestana) {
       return;
     }
     cuerpo = htmlSemanal(E.sem);
+  } else if (pestana === 'copias') {
+    if (!E.copias) {
+      $app.innerHTML = '<section class="admin"><h2>Administración</h2>' + tabs + '<div class="cargando"><div class="ruedita"></div>Cargando…</div></section>';
+      E.adminTab = pestana;
+      api('adminCopiasPdf').then(function (d) { E.copias = d; pintarAdmin(pestana); esperarCopias(); }).catch(manejarError);
+      return;
+    }
+    cuerpo = htmlCopias(E.copias);
   } else if (pestana === 'personas') {
     cuerpo = '<p>Cada persona se identifica en las tablets con su nombre y su PIN. Los administradores además entran con su email de Google desde su PC o celular.</p>' +
       '<button class="boton principal" data-accion="persona-nueva">+ Nueva persona</button>' +
@@ -2373,6 +2381,57 @@ function pintarAdmin(pestana) {
   $app.innerHTML = '<section class="admin"><h2>Administración</h2>' + tabs + cuerpo +
     '<div class="fila-botones"><button class="boton secundario" data-accion="inicio">← Volver al inicio</button></div></section>';
   E.adminTab = pestana;
+}
+
+/* ================= Copias en PDF ================= */
+
+function nombreMes(mes) {
+  return ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'][Number(mes.slice(5)) - 1] + ' de ' + mes.slice(0, 4);
+}
+
+function htmlCopias(d) {
+  var a = Number(d.hoy.slice(0, 4)), m = Number(d.hoy.slice(5, 7)), meses = [];
+  for (var i = 0; i < 12; i++) { meses.push(a + '-' + ('0' + m).slice(-2)); if (!--m) { m = 12; a--; } }
+  var u = d.ultima;
+  return '<p>El día 1 de cada mes, la app guarda sola en el Drive un PDF de cada planilla con todo el mes anterior.</p>' +
+    '<p>Si los necesitás antes, por ejemplo por una auditoría, pedilos acá. Salen con lo cargado hasta hoy y, cuando termina el mes, <b>se reemplazan solos por los completos</b>.</p>' +
+    '<div class="inf-paso"><label>Mes<select id="copias-mes"' + (d.enCurso ? ' disabled' : '') + '>' + meses.map(function (x, i) {
+      return '<option value="' + x + '"' + ((d.enCurso ? d.enCurso.mes === x : !i) ? ' selected' : '') + '>' + nombreMes(x) + (i ? '' : ' (hasta hoy)') + '</option>';
+    }).join('') + '</select></label>' +
+    (d.enCurso
+      ? '<div class="cargando"><div class="ruedita"></div>Armando los PDF de ' + nombreMes(d.enCurso.mes) + '… Puede tardar varios minutos. Podés salir de esta pantalla: siguen solos.</div>'
+      : '<p class="msj-error" id="copias-error"></p><button class="boton principal" data-accion="copias-armar">📁 Guardar los PDF ahora</button>') + '</div>' +
+    (u && !d.enCurso ? (u.url
+      ? '<p class="mensaje-ok">✓ Última vez: <b>' + nombreMes(u.mes) + '</b>, con lo cargado hasta el ' + fechaCorta(u.hasta) + '. Se guardó el ' + esc(u.cuando) + '.</p>' +
+        '<p><a class="boton secundario" href="' + esc(u.url) + '" target="_blank" rel="noopener">📂 Abrir la carpeta</a></p>' +
+        '<p class="chico">La carpeta es de la cuenta de Google de la app: si dice que no tenés acceso, entrá al Drive con esa cuenta.</p>'
+      : '<p>En ' + nombreMes(u.mes) + ' no había nada cargado, así que no se armó ningún PDF.</p>') : '');
+}
+
+function armarCopias(b) {
+  b.disabled = true;
+  api('adminCopiasPdf', { mes: document.getElementById('copias-mes').value }).then(function (d) {
+    E.copias = d;
+    if (E.adminTab === 'copias' && document.getElementById('copias-mes')) pintarAdmin('copias');
+    esperarCopias();
+  }).catch(function (err) {
+    b.disabled = false;
+    var e = document.getElementById('copias-error');
+    if (e) e.textContent = err.message;
+  });
+}
+
+/** Mientras se arman, pregunta cada 15 segundos (solo con esa pantalla a la vista). */
+var relojCopias = null;
+function esperarCopias() { clearTimeout(relojCopias); relojCopias = setTimeout(seguirCopias, 15000); }
+
+function seguirCopias() {
+  if (!E.copias || !E.copias.enCurso || !document.getElementById('copias-mes')) return;
+  api('adminCopiasPdf').then(function (d) {
+    if (!document.getElementById('copias-mes')) return;
+    E.copias = d;
+    if (d.enCurso) esperarCopias(); else pintarAdmin('copias');
+  }).catch(esperarCopias);
 }
 
 /* ================= Producción semanal ================= */
@@ -3074,10 +3133,11 @@ var ACCIONES = {
     E.semFecha = d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2);
     E.sem = null; pintarAdmin('semanal');
   },
+  'copias-armar': armarCopias,
   'inf-armar': armarInformes,
   'inf-nuevo': function () { E.inf = null; pintarAdmin('informes'); },
   'inf-quitar': function () { E.inf.archivo = ''; E.inf.filas = null; E.inf.nombreArchivo = ''; pintarAdmin('informes'); },
-  'admin-tab': function (b) { E.editCampos = null; siNoHayCambiosReloj(function () { E.er = null; pintarAdmin(b.getAttribute('data-tab')); }); },
+  'admin-tab': function (b) { E.editCampos = null; siNoHayCambiosReloj(function () { E.er = null; E.copias = null; pintarAdmin(b.getAttribute('data-tab')); }); },
   'planilla-nueva': function () { formularioPlanilla(null); },
   'planilla-editar': function (b) { formularioPlanilla(buscarPlanillaCfg(b.getAttribute('data-id'))); },
   'planilla-campos': function (b) { E.editCampos = b.getAttribute('data-id'); pintarAdmin('planillas'); },

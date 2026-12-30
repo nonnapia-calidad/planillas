@@ -44,6 +44,7 @@ var ACCIONES = {
   adminLeerFunesil: { admin: true, fn: function (p) { return accAdminLeerFunesil_(p); } },
   adminArmarInformes: { admin: true, fn: function (p, s) { return accAdminArmarInformes_(p, s); } },
   adminGuardarReloj: { admin: true, fn: function (p) { return accAdminGuardarReloj_(p); } },
+  adminCopiasPdf: { admin: true, fn: function (p, s) { return accAdminCopiasPdf_(p, s); } }, // PDF del mes antes de fin de mes
   // Producción semanal (leche, hormas, kilos y rinde)
   adminProduccionSemanal: { admin: true, fn: function (p) { return accAdminProduccionSemanal_(p); } }
 };

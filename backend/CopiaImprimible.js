@@ -4,7 +4,8 @@
  * con el formato de la planilla de papel (encabezado, días y firmas al pie). Los POES van en un solo PDF
  * con todas sus partes (Pre-op, Op y Post-op).
  * Carpeta: "Planillas Nonna Pía - Copias imprimibles" > "2026-12" > "R-PA-PR-002 Recibo de leche por tambos - 2026-12.pdf"
- * Para probarla o rehacer un mes desde el editor: copiaImprimibleAhora() (arma el mes en curso hasta hoy).
+ * Antes de fin de mes (ej. por una auditoría): Administración → Copias en PDF. El día 1 se rehacen solas con el mes completo.
+ * Desde el editor: copiaImprimibleAhora() (arma el mes en curso hasta hoy).
  * Los registros siguen estando siempre en el Google Sheet: esto es solo una copia lista para imprimir.
  */
 
@@ -35,11 +36,50 @@ function seguirCopiasImprimibles() {
   if (!pendiente) return;
   var rango = pendiente.split('|');
   var r = copiasImprimiblesDe_(rango[0], rango[1], rango[2] || new Date().toISOString());
+  if (props.getProperty('COPIA_PDF_PENDIENTE') !== pendiente) return; // mientras tanto arrancó otra tanda (la del día 1): sigue esa
   if (r.salteadas.length) {
     ScriptApp.newTrigger('seguirCopiasImprimibles').timeBased().after(60 * 1000).create();
   } else {
+    props.setProperty('COPIA_PDF_ULTIMA', JSON.stringify({ desde: rango[0], hasta: rango[1], cuando: new Date().toISOString(), carpeta: r.carpeta }));
     props.deleteProperty('COPIA_PDF_PENDIENTE');
   }
+}
+
+var COPIA_ESPERA_MINUTOS = 30; // si en este tiempo no terminó, se considera que falló y se puede volver a pedir
+
+/**
+ * Administración → Copias en PDF. Sin mes: cómo está. Con mes ('aaaa-mm'): pide que se armen ya, hasta hoy.
+ * Se arman aparte, en el servidor, porque pueden tardar varios minutos: no hace falta dejar la pantalla abierta.
+ */
+function accAdminCopiasPdf_(p, ses) {
+  var props = PropertiesService.getScriptProperties(), hoy = hoyClave_();
+  var enCurso = function () {
+    var x = (props.getProperty('COPIA_PDF_PENDIENTE') || '').split('|');
+    return x[2] && Date.now() - new Date(x[2]).getTime() < COPIA_ESPERA_MINUTOS * 60000 ? { mes: x[0].slice(0, 7), hasta: x[1] } : null;
+  };
+  if (p.mes) {
+    var mes = texto_(p.mes);
+    if (!/^20\d\d-(0[1-9]|1[0-2])$/.test(mes) || mes > hoy.slice(0, 7)) throw errorUsuario_('Elegí un mes de la lista.');
+    var candado = tomarCandado_();
+    try {
+      if (enCurso()) throw errorUsuario_('Ya se están armando los PDF. Esperá a que terminen.');
+      var fin = finDeMes_(mes), hasta = fin < hoy ? fin : hoy;
+      ScriptApp.newTrigger('seguirCopiasImprimibles').timeBased().after(1000).create();
+      props.setProperty('COPIA_PDF_PENDIENTE', mes + '-01|' + hasta + '|' + new Date().toISOString());
+    } finally { candado.releaseLock(); }
+    hoja_(HOJAS.HISTORIAL).appendRow([new Date(), ses.nombre + ' (' + ses.email + ')', '', '', 'Copias en PDF', '', mes, 'Pedido desde Administración']);
+  }
+  var u = JSON.parse(props.getProperty('COPIA_PDF_ULTIMA') || 'null');
+  return {
+    hoy: hoy, enCurso: enCurso(),
+    ultima: u && { mes: u.desde.slice(0, 7), hasta: u.hasta, cuando: Utilities.formatDate(new Date(u.cuando), zona_(), 'dd/MM/yyyy HH:mm'),
+      url: u.carpeta ? 'https://drive.google.com/drive/folders/' + u.carpeta : '' }
+  };
+}
+
+function finDeMes_(mes) {
+  var d = claveADate_(mes + '-01');
+  return fechaClave_(new Date(d.getFullYear(), d.getMonth() + 1, 0));
 }
 
 /** Para ejecutar a mano desde el editor: arma el mes en curso, desde el día 1 hasta hoy. */
@@ -83,7 +123,7 @@ function copiasImprimiblesDe_(desde, hasta, hechosDesde) {
   }
   Logger.log('Copias imprimibles de ' + mes + ': ' + (hechas ? hechas + ' PDF en la carpeta "' + carpeta.name + '".' : (carpeta ? 'no faltaba ningún PDF.' : 'no hubo registros, no se armó ningún PDF.')) +
     (salteadas.length ? ' Faltan ' + salteadas.length + ': se siguen armando solas en un minuto.' : ''));
-  return { mes: mes, hechas: hechas, salteadas: salteadas };
+  return { mes: mes, hechas: hechas, salteadas: salteadas, carpeta: carpeta ? carpeta.id : '' };
 }
 
 /*
@@ -213,7 +253,7 @@ function documentoImprimible_(rs, logo) {
     '<td style="width:110px;white-space:nowrap">FR ' + escHtml_(pl.fr) + '<br>FV ' + escHtml_(pl.fv) + '</td></tr></table>' +
     (dias || '<p class="nada">No hay registros cargados ' + escHtml_(rango) + '.</p>') +
     '<table class="pie"><tr><td>Redactó: ' + escHtml_(pl.elaboro) + '</td><td>Revisó: ' + escHtml_(pl.reviso) + '</td><td>Aprobó: ' + escHtml_(pl.aprobo) + '</td></tr></table>' +
-    '<div class="gen">Copia mensual generada automáticamente por la app el ' + escHtml_(r0.generado) + ' · ' + escHtml_(rango) +
+    '<div class="gen">' + (r0.hasta < finDeMes_(r0.hasta.slice(0, 7)) ? 'Copia parcial (el mes no había terminado)' : 'Copia mensual') + ' generada automáticamente por la app el ' + escHtml_(r0.generado) + ' · ' + escHtml_(rango) +
     ' · Los registros originales están en el Google Sheet de la app.</div>' +
     '</body></html>';
 }

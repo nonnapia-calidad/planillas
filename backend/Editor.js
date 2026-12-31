@@ -61,7 +61,9 @@ function accAdminConfig_() {
     planillas: crudo(HOJAS.PLANILLAS).filter(function (p) { return p['ID']; }),
     campos: crudo(HOJAS.CAMPOS).filter(function (c) { return c['ID planilla'] && c['ID campo']; }),
     listas: Object.keys(cfg.listas).filter(function (n) { return n !== LISTA_CERRADAS; }).sort(function (a, b) { return a.localeCompare(b, 'es'); })
-      .map(function (n) { return { nombre: n, items: cfg.listas[n], fija: listaFija_(n), seEscribe: !listaCerrada_(cfg, n), siempreCerrada: LISTAS_SOLO_ELEGIR.indexOf(n) >= 0 }; }),
+      .map(function (n) { return { nombre: n, items: cfg.listas[n], fija: listaFija_(n), seEscribe: !listaCerrada_(cfg, n), siempreCerrada: LISTAS_SOLO_ELEGIR.indexOf(n) >= 0,
+        enQuesos: n === LISTA_SUBGRUPOS || n === listaDeQuesos_(cfg.campos) }; }), // esas dos se cargan en la pestaña Quesos
+    quesos: quesosParaAdmin_(cfg),
     sectores: sectoresConocidos_(),
     reloj: cfg.reloj, planillaReloj: PLANILLA_RELOJ, quesosReloj: quesosReloj_(cfg),
     tipos: TIPOS_CAMPO,
@@ -339,7 +341,7 @@ function accAdminGuardarItemLista_(p) {
   }
   if (!lista) throw errorUsuario_('Falta el nombre de la lista.');
   if (lista.indexOf(',') >= 0) throw errorUsuario_('El nombre de la lista no puede tener comas.');
-  if (lista === LISTA_CERRADAS) throw errorUsuario_('Ese nombre lo usa la app por dentro. Poné otro.');
+  if (lista === LISTA_CERRADAS || lista === LISTA_SUBGRUPOS) throw errorUsuario_('Ese nombre lo usa la app por dentro. Poné otro.');
   if (!nombre) throw errorUsuario_('Escribí el nombre del ítem.');
   if (nombre.indexOf(',') >= 0) throw errorUsuario_('El nombre del ítem no puede tener comas.');
   var sh = hoja_(HOJAS.LISTAS);

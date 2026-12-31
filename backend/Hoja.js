@@ -202,7 +202,10 @@ function config_() {
   });
   Object.keys(listas).forEach(function (k) { listas[k].sort(function (a, b) { return a.orden - b.orden; }); });
 
-  var cfg = { planillas: planillas, campos: campos, listas: listas, reloj: leerReloj_(campos) };
+  var quesos = leerQuesos_(listas, campos);
+  listas[LISTA_SUBGRUPOS] = listaSubgrupos_(quesos);
+
+  var cfg = { planillas: planillas, campos: campos, listas: listas, reloj: leerReloj_(campos), quesos: quesos };
   guardarCacheGrande_(cache, 'config', JSON.stringify(cfg), AJUSTES.MINUTOS_CACHE_CONFIG * 60);
   return conectarReloj_(cfg);
 }

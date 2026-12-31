@@ -471,6 +471,10 @@ tr.anulada > th, tr.anulada > td:not(.col-estado) { color: var(--gris); text-dec
 .tabla-reloj .er-nombre { min-width: 220px; }
 .tabla-reloj .er-num { min-width: 80px; }
 .tabla-reloj select { min-height: 48px; min-width: 190px; width: 100%; padding: 6px 8px; border: 2px solid var(--borde); border-radius: 8px; background: #fff; }
+.ctl.rnpa { min-width: 190px; }
+.ctl.rnpa::placeholder { font-weight: 400; font-size: 0.95rem; }
+.sub-queso { display: flex; gap: 8px; align-items: center; margin-bottom: 8px; }
+.sub-queso input { flex: 1 1 0; min-width: 0; margin-top: 0; }
 .er-minuto { display: block; margin-top: 4px; color: var(--gris); }
 .er-minuto .mal { color: var(--rojo); font-weight: 800; }
 .tabla-reloj input[type="checkbox"] { width: 28px; height: 28px; }

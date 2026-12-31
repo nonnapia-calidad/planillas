@@ -251,8 +251,7 @@ function renombrarQuesoReloj_(viejo, nuevo) {
 
 /** La lista de la que sale el tipo de queso de la planilla, y sus quesos. */
 function cfgListaDeQuesos_() {
-  var c = config_().campos.filter(function (x) { return x.planilla === PLANILLA_RELOJ && x.id === CAMPO_QUESO_RELOJ; })[0];
-  return c && c.tipo === 'lista' ? c.lista : '';
+  return listaDeQuesos_(config_().campos);
 }
 
 function quesosReloj_(cfg) {

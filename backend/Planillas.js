@@ -170,6 +170,7 @@ function accAbrirPlanilla_(p, ses) {
     quesosSugeridos: pl.vista === VISTA_MAPA_SALADO ? quesosSugeridos_(cfg, camposFila) : null,
     // Producción general: la leche que entró ese día (sale sola de la R-001 / R-002) y el rendimiento del día
     produccion: pl.id === PLANILLA_PRODUCCION ? resumenDelDia_(cfg, clave, filas) : null,
+    quesos: quesosParaCliente_(cfg, camposFila), // subgrupos y RNPA de cada queso
     reloj: pl.id === PLANILLA_RELOJ ? cfg.reloj : [], ahora: Utilities.formatDate(new Date(), zona_(), 'HH:mm:ss'), // reloj de tina: cuenta con la hora del servidor
     motivos: datosMotivos_(cfg, pl, ses), // fuera de rango: quién puede poner el motivo y las causas para elegir
     corrigeHoras: esAdmin_(ses), // las horas con botón solo las puede escribir un administrador
@@ -215,6 +216,7 @@ function revisarFila_(g, f, nombreFila) {
   // Valores calculados: no se escriben, se calculan
   camposFila.forEach(function (c) {
     if (!c.vieneDe) return;
+    if (c.vieneDe === VIENE_RNPA) return; // ver completarQueso_
     if (c.vieneDe.indexOf('detalle.') === 0) {
       limpio[c.id] = det ? calcularDesdeDetalle_(c, det.limpias) : (anteriores ? anteriores.valores[c.id] : '');
     } else {
@@ -222,6 +224,7 @@ function revisarFila_(g, f, nombreFila) {
       limpio[c.id] = v === undefined ? '' : v;
     }
   });
+  completarQueso_(g.cfg, camposFila, limpio, anteriores ? valoresAntes : null, !previa || puedeEditar_(anteriores, g.ctx), nombreFila);
   controlarHoras_(camposFila, limpio, valoresAntes, g.op, g.ses, nombreFila);
   controlarFirmas_(camposFila, limpio, valoresAntes, g.op, g.ses, nombreFila);
   if (previa) {
@@ -761,7 +764,7 @@ var LISTAS_SOLO_ELEGIR = ['Responsables', 'Empleados', 'Tambos'];
 var LISTA_CERRADAS = 'Listas cerradas';
 
 function listaCerrada_(cfg, nombre) {
-  return LISTAS_SOLO_ELEGIR.indexOf(nombre) >= 0 ||
+  return LISTAS_SOLO_ELEGIR.indexOf(nombre) >= 0 || nombre === LISTA_SUBGRUPOS ||
     (cfg.listas[LISTA_CERRADAS] || []).some(function (i) { return i.activo && i.nombre === nombre; });
 }
 
@@ -815,7 +818,7 @@ function campoParaCliente_(cfg, c, usados) {
     id: c.id, etiqueta: c.etiqueta, tipo: c.tipo, opciones: opciones, obligatorio: c.obligatorio, grupo: c.grupo,
     suma: c.suma, min: c.min, max: c.max, decimales: c.decimales, alertaSi: c.alertaSi,
     valorInicial: c.valorInicial, nivel: c.nivel, mostrarSi: c.mostrarSi, firmaPosterior: c.firmaPosterior, completaDespues: c.completaDespues, vieneDe: c.vieneDe, seccion: c.seccion, varios: c.varios, horaBoton: c.horaBoton, avisaRango: c.avisaRango, medirDesde: c.medirDesde,
-    libre: seEscribe_(cfg, c),
+    libre: seEscribe_(cfg, c), subgrupo: c.tipo === 'lista' && c.lista === LISTA_SUBGRUPOS,
     fijas: c.tipo === 'lista' && !cfg.listas[c.lista] // opciones escritas en el campo (ej. "Bueno, Malo"), no una lista
   };
 }

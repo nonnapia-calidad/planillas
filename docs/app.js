@@ -258,7 +258,8 @@ function ayudaDePlanilla(d) {
 
 /** Explicación de un casillero, armada con su configuración: si un administrador la cambia, la ayuda cambia sola. */
 function ayudaDeCampo(c, campos) {
-  if (c.vieneDe) return 'lo completa la app.';
+  if (c.vieneDe) return c.vieneDe === 'quesos.rnpa' ? 'lo completa la app según el queso.' : 'lo completa la app.';
+  if (c.subgrupo) return 'primero elegí el queso; acá aparecen solo sus subgrupos. Si ese queso no tiene, no se completa.';
   if (c.firmaPosterior) return 'es una firma. Se puede poner después.';
   if (c.horaBoton) return 'tocá el botón ⏱ en el momento en que pasa.';
   var que = {
@@ -638,6 +639,7 @@ function agregarRegistro() {
 
 /** "Mostrar si": deshabilita y vacía los campos que no corresponden según otro campo de la misma fila. */
 function aplicarCondiciones(tr) {
+  if (!tr.classList.contains('bloqueada')) ponerQueso(tr);
   camposDe('fila').forEach(function (c) {
     if (!c.mostrarSi) return;
     var el = tr.querySelector('[data-campo="' + c.id + '"]');
@@ -656,6 +658,63 @@ function aplicarCondiciones(tr) {
       else el.value = '';
     }
   });
+}
+
+/** El queso elegido en una fila (o ventana), con sus subgrupos y su RNPA; undefined si no está en la lista. */
+function quesoDe(zona) {
+  var q = E.planilla.quesos, el = q && zona.querySelector('[data-campo="' + q.campo + '"]');
+  if (!el) return undefined;
+  var nombre = paraBuscar(leerValor(el)).replace(/\s+/g, ' ');
+  return q.tipos.filter(function (t) { return paraBuscar(t.nombre).replace(/\s+/g, ' ') === nombre; })[0];
+}
+
+/** ¿Es un registro ya guardado al que no se le cambió el queso (ni el subgrupo)? Queda con lo que tenía. */
+function quesoSinCambios(zona, cSub) {
+  var id = zona.getAttribute('data-id'), fila = id && E.planilla.filas.filter(function (f) { return f.id === id; })[0];
+  if (!fila) return null;
+  var q = E.planilla.quesos.campo, igual = function (campo) {
+    var el = zona.querySelector('[data-campo="' + campo + '"]');
+    return !el || leerValor(el).toLowerCase() === String(fila.valores[campo] || '').toLowerCase();
+  };
+  return igual(q) && (!cSub || igual(cSub.id)) ? fila : null;
+}
+
+/** Al elegir el queso: deja para elegir solo sus subgrupos y completa el RNPA (el servidor hace lo mismo al guardar). */
+function ponerQueso(zona) {
+  if (!E.planilla.quesos) return;
+  var tipo = quesoDe(zona), campos = camposDe('fila');
+  var cSub = campos.filter(function (c) { return c.subgrupo; })[0], cRnpa = campos.filter(function (c) { return c.vieneDe === 'quesos.rnpa'; })[0];
+  var sub = cSub && zona.querySelector('[data-campo="' + cSub.id + '"]'), rnpa = cRnpa && zona.querySelector('[data-campo="' + cRnpa.id + '"]');
+  if (sub) {
+    var fila = quesoSinCambios(zona, null), antes = fila ? String(fila.valores[cSub.id] || '') : '';
+    var nombres = tipo ? tipo.subgrupos.map(function (s) { return s.nombre; }) : [];
+    if (antes && nombres.indexOf(antes) < 0) nombres.push(antes); // subgrupo viejo de un registro ya guardado
+    var elegido = nombres.indexOf(sub.value) >= 0 ? sub.value : antes || (nombres.length === 1 && !fila ? nombres[0] : '');
+    var html = '<option value="">' + (nombres.length ? 'Elegí el subgrupo' : tipo ? 'No tiene' : '—') + '</option>' +
+      nombres.map(function (n) { return '<option' + (n === elegido ? ' selected' : '') + '>' + esc(n) + '</option>'; }).join('');
+    if (sub.getAttribute('data-opciones') !== nombres.join('|') + (tipo ? '+' : '') || sub.value !== elegido) sub.innerHTML = html;
+    sub.setAttribute('data-opciones', nombres.join('|') + (tipo ? '+' : ''));
+    sub.disabled = !nombres.length;
+  }
+  if (rnpa) {
+    var igual = quesoSinCambios(zona, cSub), viejo = igual ? String(igual.valores[cRnpa.id] || '') : '';
+    var espera = !!cSub && faltaSubgrupo(cSub, zona); // el RNPA puede depender del subgrupo
+    var s = tipo && sub ? tipo.subgrupos.filter(function (x) { return x.nombre === sub.value; })[0] : null;
+    rnpa.value = viejo || (igual && !zona.classList.contains('modificada')) ? viejo : espera ? '' : (s && s.rnpa) || (tipo && tipo.rnpa) || '';
+    rnpa.placeholder = espera ? 'Elegí el subgrupo' : tipo && !rnpa.value ? 'Falta cargarlo' : '';
+  }
+}
+
+/** ¿Hay que elegir el subgrupo y no se eligió? */
+function faltaSubgrupo(c, zona) {
+  var el = zona.querySelector('[data-campo="' + c.id + '"]');
+  return !!el && !el.disabled && !el.value && !quesoSinCambios(zona, c);
+}
+
+/** "SARDO (Mini)": el queso con su subgrupo. */
+function quesoConSubgrupo(valores, campo) {
+  var c = camposDe('fila').filter(function (x) { return x.subgrupo; })[0], s = c && valores[c.id];
+  return valores[campo] + (s ? ' (' + s + ')' : '');
 }
 
 function campoAplica(c, tr) {
@@ -740,7 +799,7 @@ function mapaPiletasHtml() {
           cuenta.total++;
           if (clase === 'tarde') cuenta.tarde++;
           if (clase === 'sale-hoy') cuenta.sale++;
-          texto = '<b>' + esc(q.valores.queso) + '</b><small>' + (clase === 'tarde' ? '¡salía ' : 'sale ') + esc(fechaCorta(sale).slice(0, 5)) + '</small>';
+          texto = '<b>' + esc(quesoConSubgrupo(q.valores, 'queso')) + '</b><small>' + (clase === 'tarde' ? '¡salía ' : 'sale ') + esc(fechaCorta(sale).slice(0, 5)) + '</small>';
         }
         return '<button type="button" class="lugar ' + clase + '" data-accion="lugar-salado" data-pileta="' + p.nombre + '" data-casillero="' + c + '" data-lugar="' + l + '">' + texto + '</button>';
       }).join('');
@@ -765,9 +824,10 @@ function tocarLugar(b) {
   var donde = 'Pileta ' + pileta.toLowerCase() + ' · casillero ' + cas + ' · lugar ' + lugar;
   if (q) return lugarOcupado(q, donde);
   if (!E.planilla.puedeCargar) { aviso('Hoy no se puede cargar en esta planilla.', 'error'); return; }
-  var cQueso = campoPorId('queso'), cResp = campoPorId('responsable');
+  var cQueso = campoPorId('queso'), cResp = campoPorId('responsable'), cSub = camposDe('fila').filter(function (c) { return c.subgrupo; })[0];
   modal('<h2>Entra a salmuera</h2><p class="modal-texto">' + esc(donde) + '</p><form class="formulario">' +
     '<label>' + esc(cQueso.etiqueta) + '<span class="combo"><input class="ctl" name="queso" data-campo="queso" data-combo required autocomplete="off" placeholder="Escribí o elegí"><span class="opciones-varios" hidden></span></span></label>' +
+    (cSub ? '<label>' + esc(cSub.etiqueta) + control(cSub, '', false) + '</label>' : '') +
     '<label>Fecha de salida de salmuera<input type="date" name="salida" required min="' + esc(E.planilla.hoy) + '"></label>' +
     '<label>Responsable<select name="responsable" required><option value="">—</option>' + cResp.opciones.map(function (o) {
       return '<option' + (o === valorInicial(cResp) ? ' selected' : '') + '>' + esc(o) + '</option>'; }).join('') + '</select></label>' +
@@ -775,13 +835,17 @@ function tocarLugar(b) {
     function (m) {
       var f = m.querySelector('form');
       conectarCombos(f);
+      f.addEventListener('change', function () { ponerQueso(f); });
+      ponerQueso(f);
       f.onsubmit = function (ev) {
         ev.preventDefault();
         var c = campoCombo(f.queso), queso = opcionIgual(c, f.queso.value) || f.queso.value.trim();
         if (!queso || (!c.libre && !opcionIgual(c, queso))) { m.querySelector('.form-error').textContent = queso ? 'Ese queso no está en la lista: elegí uno.' : 'Falta el queso.'; return; }
+        if (cSub && faltaSubgrupo(cSub, f)) { m.querySelector('.form-error').textContent = 'Falta el subgrupo.'; return; }
         var boton = f.querySelector('[type="submit"]');
         boton.disabled = true; boton.textContent = 'Guardando…';
         var valores = { pileta: pileta, casillero: cas, lugar: lugar, queso: queso, salida: f.salida.value, responsable: f.responsable.value };
+        if (cSub) valores[cSub.id] = leerValor(f.querySelector('[data-campo="' + cSub.id + '"]'));
         guardarDesdeMapa(E.planilla.hoy, [{ valores: valores }], 'Guardado ✓', function (err) {
           boton.disabled = false; boton.textContent = 'Guardar';
           m.querySelector('.form-error').textContent = err.message;
@@ -792,7 +856,7 @@ function tocarLugar(b) {
 
 function lugarOcupado(q, donde) {
   var hoy = E.planilla.hoy, sale = String(q.valores.salida || '');
-  modal('<h2>' + esc(q.valores.queso) + '</h2><p class="modal-texto">' + esc(donde) + '</p>' +
+  modal('<h2>' + esc(quesoConSubgrupo(q.valores, 'queso')) + '</h2><p class="modal-texto">' + esc(donde) + '</p>' +
     '<p>Entró el <b>' + esc(fechaCorta(q.fecha)) + '</b> (cargó ' + esc(q.creadoPor) + ')<br>' +
     'Sale de salmuera el <b>' + esc(fechaCorta(sale)) + '</b>' + (sale && sale < hoy ? ' <span class="r-tarde">(atrasado)</span>' : (sale === hoy ? ' <span class="r-sale">(hoy)</span>' : '')) + '</p>' +
     '<p class="msj-error form-error"></p>' +
@@ -916,7 +980,7 @@ function motivoDe(fila, campoId) {
 
 /** "Tina 3 · Sardo" (los dos primeros datos de la fila). */
 function nombreDeFila(f) {
-  return camposDe('fila').slice(0, 2).map(function (c, i) { return (i ? '' : 'Tina ') + f.valores[c.id]; }).join(' · ');
+  return camposDe('fila').slice(0, 2).map(function (c, i) { return i ? quesoConSubgrupo(f.valores, c.id) : 'Tina ' + f.valores[c.id]; }).join(' · ');
 }
 
 function desviosHtml() {
@@ -1330,7 +1394,7 @@ function marcarEtapa(b) {
 function arrancarTina() {
   var d = E.planilla, primera = etapasDe(d.reloj, '')[0];
   if (E.sucio) { aviso('Primero guardá (o descartá) los cambios de la planilla.', 'error'); return; }
-  var campos = camposDe('fila').filter(function (c) { return c.obligatorio && !c.vieneDe; });
+  var campos = camposDe('fila').filter(function (c) { return (c.obligatorio || c.subgrupo) && !c.vieneDe; });
   // algo que no entra en la ventana (una foto, Sí / No…): se carga en la tabla
   if (campos.some(function (c) { return c.mostrarSi || c.varios || c.firmaPosterior || ['texto', 'numero', 'lista', 'fecha'].indexOf(c.tipo) < 0 || (c.fijas && !c.libre); })) {
     agregarRegistro();
@@ -1342,11 +1406,13 @@ function arrancarTina() {
   }).join('') + pieFormulario('⏱ ' + esc(primera.nombre)), function (m) {
     var f = m.querySelector('form'), boton = f.querySelector('[type="submit"]'), error = m.querySelector('.form-error');
     conectarCombos(f);
+    f.addEventListener('change', function () { ponerQueso(f); });
+    ponerQueso(f);
     var mandar = function () {
       var valores = {}, faltan = [];
       campos.forEach(function (c) {
         valores[c.id] = leerValor(f.querySelector('[data-campo="' + c.id + '"]'));
-        if (!valores[c.id]) faltan.push(c.etiqueta);
+        if (c.subgrupo ? faltaSubgrupo(c, f) : !valores[c.id]) faltan.push(c.etiqueta);
       });
       if (faltan.length) { error.textContent = 'Falta ' + faltan.join(', ') + '.'; return; }
       var etapas = etapasDe(d.reloj, valores.tipo_queso);
@@ -1410,6 +1476,7 @@ function control(c, valor, deshabilitado, esInicial) {
         ' aria-label="' + esc(c.etiqueta) + '">';
     case 'lista':
       if (c.varios) return variosHtml(c, valor, deshabilitado, esInicial);
+      if (c.subgrupo) return '<select' + base + ' aria-label="' + esc(c.etiqueta) + '"><option value="">—</option>' + (valor ? '<option selected>' + esc(valor) + '</option>' : '') + '</select>'; // sus opciones las pone ponerQueso
       if (c.fijas && c.opciones.length && c.opciones.length <= 4 && c.opciones.join('').length <= 48) return segmentadoHtml(c, valor, dis, esInicial);
       if (esCombo(c)) {
         return '<div class="combo"><input' + base + ' data-combo autocomplete="off" value="' + esc(valor) + '" aria-label="' + esc(c.etiqueta) + '"' +
@@ -1819,7 +1886,7 @@ function notaObligatorio(c, campos) {
     var n = campos.filter(function (o) { return o.grupo === c.grupo; }).length;
     return n > 1 ? ' <span class="opcional">(al menos uno de los ' + (n === 2 ? 'dos' : n) + ')</span>' : '';
   }
-  return c.obligatorio ? '' : ' <span class="opcional">(opcional)</span>';
+  return c.obligatorio ? '' : ' <span class="opcional">(' + (c.subgrupo ? 'si tiene' : 'opcional') + ')</span>';
 }
 
 /** Grupos "Uno de" sin ningún campo completo en la fila: devuelve las etiquetas de cada grupo. */
@@ -1857,7 +1924,7 @@ function guardar() {
       valores[c.id] = leerValor(el);
       if (c.vieneDe) return; // se calcula solo
       if (!campoAplica(c, tr)) { valores[c.id] = ''; return; }
-      if (c.obligatorio && !valores[c.id]) faltan.push(c.etiqueta);
+      if ((c.obligatorio && !valores[c.id]) || (c.subgrupo && faltaSubgrupo(c, tr))) faltan.push(c.etiqueta);
       if (el && el.classList.contains('invalido')) errores.push(item + ': "' + c.etiqueta + '" ' + malEscrito(el));
     });
     faltanGrupos(camposFila, valores).forEach(function (et) { faltan.push(et.join(' o ')); });
@@ -1969,8 +2036,8 @@ function valorCalculado(c, item) {
 }
 
 function controlCalculado(c, valor) {
-  var origen = c.vieneDe.indexOf('detalle.') === 0 ? 'Se suma solo' : 'Viene de la ' + c.vieneDe.split('.')[0].replace(/^R/, 'R-');
-  return '<input class="ctl calc" data-campo="' + esc(c.id) + '" disabled title="' + esc(origen) + '" value="' +
+  var origen = c.vieneDe === 'quesos.rnpa' ? 'Se completa solo según el queso' : c.vieneDe.indexOf('detalle.') === 0 ? 'Se suma solo' : 'Viene de la ' + c.vieneDe.split('.')[0].replace(/^R/, 'R-');
+  return '<input class="ctl calc' + (c.vieneDe === 'quesos.rnpa' ? ' rnpa' : '') + '" data-campo="' + esc(c.id) + '" disabled title="' + esc(origen) + '" value="' +
     esc(c.tipo === 'numero' ? mostrarNumero(valor) : (valor === null || valor === undefined ? '' : valor)) + '">';
 }
 
@@ -2346,7 +2413,7 @@ function abrirAdmin(pestana) {
 function pintarAdmin(pestana) {
   pintarEncabezado();
   var a = E.admin;
-  var tabs = '<div class="pestanas">' + [['personas', '👥 Personas'], ['tablets', '📱 Tablets'], ['planillas', '📋 Planillas'], ['listas', '📝 Listas'], ['reloj', '⏱ Reloj de tina'], ['informes', '📄 Informe a tamberos'], ['semanal', '🧀 Producción semanal'], ['copias', '📁 Copias en PDF']]
+  var tabs = '<div class="pestanas">' + [['personas', '👥 Personas'], ['tablets', '📱 Tablets'], ['planillas', '📋 Planillas'], ['listas', '📝 Listas'], ['quesos', '🧀 Quesos'], ['reloj', '⏱ Reloj de tina'], ['informes', '📄 Informe a tamberos'], ['semanal', '🧀 Producción semanal'], ['copias', '📁 Copias en PDF']]
     .map(function (t) { return '<button class="' + (pestana === t[0] ? 'activa' : '') + '" data-accion="admin-tab" data-tab="' + t[0] + '">' + t[1] + '</button>'; }).join('') + '</div>';
   // trae los datos de la pestaña y la vuelve a dibujar
   var traer = function (accion, datos, guardar) {
@@ -2355,9 +2422,9 @@ function pintarAdmin(pestana) {
     api(accion, datos).then(function (d) { guardar(d); pintarAdmin(pestana); }).catch(manejarError);
   };
   var cuerpo;
-  if (pestana === 'planillas' || pestana === 'listas' || pestana === 'reloj') {
+  if (pestana === 'planillas' || pestana === 'listas' || pestana === 'reloj' || pestana === 'quesos') {
     if (!E.config) return traer('adminConfig', {}, function (c) { E.config = c; });
-    cuerpo = pestana === 'planillas' ? (E.editCampos ? htmlCampos(E.editCampos) : htmlPlanillas()) : pestana === 'reloj' ? htmlEditorReloj() : htmlListas();
+    cuerpo = pestana === 'planillas' ? (E.editCampos ? htmlCampos(E.editCampos) : htmlPlanillas()) : pestana === 'reloj' ? htmlEditorReloj() : pestana === 'quesos' ? htmlQuesos() : htmlListas();
   } else if (pestana === 'informes') {
     if (!E.inf) return traer('adminInformeTamberos', {}, function (d) { E.inf = { datos: d, archivo: '', filas: null, resultado: null }; });
     cuerpo = htmlInformes();
@@ -3031,11 +3098,12 @@ function quitarRelojPropio() {
 
 function htmlListas() {
   var c = E.config;
-  if (!E.listaSel || !c.listas.some(function (l) { return l.nombre === E.listaSel; })) E.listaSel = c.listas.length ? c.listas[0].nombre : '';
+  var visibles = c.listas.filter(function (l) { return !l.enQuesos; }); // las de quesos van en su pestaña
+  if (!visibles.some(function (l) { return l.nombre === E.listaSel; })) E.listaSel = visibles.length ? visibles[0].nombre : '';
   var lista = c.listas.filter(function (l) { return l.nombre === E.listaSel; })[0];
   var items = lista ? lista.items : [];
-  return '<p>Listas de opciones que usan las planillas (tambos, silos, tratamientos…). Un ítem dado de baja deja de aparecer en los registros nuevos; los viejos conservan su nombre.</p>' +
-    '<div class="barra-lista"><label>Lista <select id="lista-sel">' + c.listas.map(function (l) {
+  return '<p>Listas de opciones que usan las planillas (tambos, silos, tratamientos…). Un ítem dado de baja deja de aparecer en los registros nuevos; los viejos conservan su nombre. Los tipos de queso se cargan en la pestaña 🧀 Quesos.</p>' +
+    '<div class="barra-lista"><label>Lista <select id="lista-sel">' + visibles.map(function (l) {
       return '<option' + (l.nombre === E.listaSel ? ' selected' : '') + '>' + esc(l.nombre) + '</option>'; }).join('') + '</select></label>' +
     '<button class="boton secundario" data-accion="lista-nueva">+ Nueva lista</button>' +
     (lista && !lista.fija ? '<button class="boton secundario" data-accion="lista-renombrar">✏ Cambiar nombre</button>' : '') + '</div>' +
@@ -3050,6 +3118,71 @@ function htmlListas() {
         '<button class="boton chico-b ' + (it.activo ? 'peligro' : '') + '" data-accion="item-activar" data-id="' + esc(it.id) + '">' + (it.activo ? 'Dar de baja' : 'Reactivar') + '</button>' +
         '</td></tr>';
     }).join('') || '<tr><td colspan="4">La lista está vacía.</td></tr>') + '</tbody></table></div>';
+}
+
+/* ---------- Editor: quesos (tipo, RNPA y subgrupos) ---------- */
+
+function htmlQuesos() {
+  var q = E.config.quesos, lista = E.config.listas.filter(function (l) { return l.nombre === q.lista; })[0], n = q.tipos.length;
+  E.listaSel = q.lista; // las flechas, dar de baja y "se puede escribir" son los mismos botones que en Listas
+  var activos = q.tipos.filter(function (t) { return t.activo; }), sinRnpa = activos.filter(function (t) { return !t.rnpa && !(t.subgrupos.length && t.subgrupos.every(function (s) { return s.rnpa; })); });
+  var sueltos = E.config.reloj.filter(function (r) { return r.queso && !activos.some(function (t) { return t.nombre.toLowerCase() === r.queso.toLowerCase(); }); });
+  return '<p>Cada tipo de queso con su RNPA y sus subgrupos. Se carga una sola vez acá y lo usan todas las planillas donde se elige un queso.</p>' +
+    (q.enUso.length ? '<p class="msj">Ya se usa en: ' + esc(q.enUso.join(', ')) + '.</p>'
+      : '<div class="aviso-inf"><p><b>Todavía no está en las planillas.</b> Cargá los quesos con tranquilidad y, cuando estén todos, tocá este botón: aparece el subgrupo al lado del tipo de queso y el RNPA se completa solo.</p>' +
+        '<button class="boton principal" data-accion="quesos-usar"' + (activos.length ? '' : ' disabled') + '>Poner en las planillas</button></div>') +
+    (sinRnpa.length ? '<p class="aviso-inf">⚠ Falta el RNPA de: ' + esc(sinRnpa.map(function (t) { return t.nombre; }).join(', ')) + '.</p>' : '') +
+    (sueltos.length ? '<p class="aviso-inf">⚠ En ⏱ Reloj de tina hay tiempos propios para ' + esc(sueltos.map(function (r) { return r.queso; }).join(', ')) + ', que no está en esta lista: esos tiempos no se usan.</p>' : '') +
+    '<button class="boton principal" data-accion="queso-nuevo">+ Agregar un queso</button>' +
+    (lista && q.enUso.length ? '<label class="lista-se-escribe"><input type="checkbox" id="lista-se-escribe"' + (lista.seEscribe ? ' checked' : '') + '> En las planillas también se puede escribir un queso que no está en esta lista</label>' : '') +
+    '<div class="tabla-envoltorio"><table class="tabla-admin"><thead><tr><th>Orden</th><th>Tipo de queso</th><th>RNPA</th><th>Subgrupos</th><th>Estado</th><th></th></tr></thead><tbody>' +
+    (q.tipos.map(function (t, i) {
+      return '<tr class="' + (t.activo ? '' : 'inactivo') + '"><td class="acciones">' + flechas('item-mover', t.id, i, n) + '</td>' +
+        '<td><b>' + esc(t.nombre) + '</b></td><td>' + (esc(t.rnpa) || '—') + '</td>' +
+        '<td>' + (t.subgrupos.map(function (s) { return esc(s.nombre) + (s.rnpa ? ' <small>(RNPA ' + esc(s.rnpa) + ')</small>' : ''); }).join('<br>') || '—') + '</td>' +
+        '<td>' + (t.activo ? 'Activo' : 'De baja') + '</td><td class="acciones">' +
+        '<button class="boton chico-b" data-accion="queso-editar" data-id="' + esc(t.id) + '">Editar</button>' +
+        '<button class="boton chico-b ' + (t.activo ? 'peligro' : '') + '" data-accion="item-activar" data-id="' + esc(t.id) + '">' + (t.activo ? 'Dar de baja' : 'Reactivar') + '</button></td></tr>';
+    }).join('') || '<tr><td colspan="6">Todavía no hay quesos cargados.</td></tr>') + '</tbody></table></div>';
+}
+
+function formularioQueso(t) {
+  var renglon = function (s) {
+    return '<div class="sub-queso"><input data-s="nombre" maxlength="60" placeholder="Subgrupo" aria-label="Subgrupo" value="' + esc(s.nombre) + '">' +
+      '<input data-s="rnpa" maxlength="40" placeholder="RNPA, si es distinto" aria-label="RNPA del subgrupo" value="' + esc(s.rnpa) + '">' +
+      '<button type="button" class="boton chico-b quitar" data-s="quitar" aria-label="Quitar el subgrupo">✕</button></div>';
+  };
+  var subs = t && t.subgrupos.length ? t.subgrupos : [{ nombre: '', rnpa: '' }];
+  modal('<h2>' + (t ? 'Editar queso' : 'Agregar un queso') + '</h2><form class="formulario" autocomplete="off">' +
+    '<label>Tipo de queso<input name="nombre" required maxlength="60" value="' + esc(t ? t.nombre : '') + '"></label>' +
+    '<label>RNPA<input name="rnpa" maxlength="40" value="' + esc(t ? t.rnpa : '') + '"></label>' +
+    '<p><b>Subgrupos</b> <span class="chico">(si no tiene, dejalo vacío). El RNPA del subgrupo va solo si es distinto al del queso.</span></p>' +
+    '<div id="subs-queso">' + subs.map(renglon).join('') + '</div>' +
+    '<button type="button" class="boton secundario" data-s="mas">+ Otro subgrupo</button>' +
+    (t ? '<p class="chico">Los registros ya cargados quedan como están.</p>' : '') + pieFormulario('Guardar'),
+    function (m) {
+      var f = m.querySelector('form'), caja = m.querySelector('#subs-queso');
+      f.addEventListener('click', function (ev) {
+        var b = ev.target.closest('button[data-s]');
+        if (!b) return;
+        if (b.getAttribute('data-s') === 'quitar') { b.closest('.sub-queso').remove(); return; }
+        caja.insertAdjacentHTML('beforeend', renglon({ nombre: '', rnpa: '' }));
+        caja.lastElementChild.querySelector('input').focus();
+      });
+      f.onsubmit = function (ev) {
+        ev.preventDefault();
+        var subgrupos = Array.prototype.map.call(caja.querySelectorAll('.sub-queso'), function (d) {
+          return { nombre: d.querySelector('[data-s="nombre"]').value, rnpa: d.querySelector('[data-s="rnpa"]').value };
+        });
+        enviarConfig('adminGuardarQueso', { id: t ? t.id : '', nombre: f.nombre.value, rnpa: f.rnpa.value, subgrupos: subgrupos }, m);
+      };
+    });
+}
+
+function usarQuesos() {
+  confirmar('¿Ya están todos los quesos? En Tinas, Salado, Maduración, Liberación y Salida de producto el queso se va a elegir de esta lista, con su subgrupo al lado, y el RNPA se va a completar solo. Lo ya cargado no cambia.', 'Sí, poner en las planillas', function () {
+    enviarConfig('adminUsarQuesos', {}, null, 'Listo: ya está en las planillas ✓');
+  });
 }
 
 function formularioRenombrarLista() {
@@ -3170,6 +3303,9 @@ var ACCIONES = {
     var i = Number(b.getAttribute('data-id')), j = i + Number(b.getAttribute('data-dir')), x = E.er.etapas;
     x.splice(j, 0, x.splice(i, 1)[0]); E.er.sucio = true; pintarAdmin('reloj');
   },
+  'queso-nuevo': function () { formularioQueso(null); },
+  'queso-editar': function (b) { formularioQueso(E.config.quesos.tipos.filter(function (t) { return t.id === b.getAttribute('data-id'); })[0]); },
+  'quesos-usar': usarQuesos,
   'er-guardar': guardarEditorReloj,
   'er-propio': relojPropio,
   'er-quitar-propio': quitarRelojPropio,

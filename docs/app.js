@@ -1483,7 +1483,7 @@ function control(c, valor, deshabilitado, esInicial) {
         return '<div class="combo"><input' + base + ' data-combo autocomplete="off" value="' + esc(valor) + '" aria-label="' + esc(c.etiqueta) + '"' +
           (deshabilitado ? '' : ' placeholder="Escribí o elegí"') + '><div class="opciones-varios" hidden></div></div>';
       }
-      return '<select' + base + ' aria-label="' + esc(c.etiqueta) + '"><option value="">—</option>' + c.opciones.map(function (o) {
+      return '<select' + base + ' aria-label="' + esc(c.etiqueta) + '"><option value="">—</option>' + ofrecidas(c, valor).map(function (o) {
         return '<option' + (String(o) === String(valor) ? ' selected' : '') + '>' + esc(o) + '</option>';
       }).join('') + '</select>';
     case 'si_no': case 'cumple': case 'neg_pos':
@@ -1507,10 +1507,22 @@ var LISTA_CORTA = 8; // si solo se puede elegir y son pocas, alcanza con el desp
 /** c.libre: se puede escribir algo que no está en la lista. Si no, lo escrito solo sirve para buscar. */
 function esCombo(c) { return c.tipo === 'lista' && !c.varios && (c.libre || (!c.fijas && c.opciones.length > LISTA_CORTA)); }
 
-/** La opción que es igual a lo escrito, sin mirar mayúsculas ni acentos. */
-function opcionIgual(c, texto) {
+/** Lo que se ofrece para elegir: sin los quesos viejos escritos a mano, que solo se ven en el registro que ya los tiene. */
+function ofrecidas(c, valor) {
+  return c.opciones.filter(function (o) { return !c.viejas || c.viejas.indexOf(o) < 0 || String(o) === String(valor); });
+}
+
+/** Lo que ya tenía guardado ese casillero en su registro ('' si es nuevo). */
+function loGuardado(el) {
+  var tr = el.closest('tr[data-id]'), id = tr && tr.getAttribute('data-id');
+  var fila = id && E.planilla.filas.filter(function (f) { return f.id === id; })[0];
+  return fila ? String(fila.valores[el.getAttribute('data-campo')] || '') : '';
+}
+
+/** La opción que es igual a lo escrito, sin mirar mayúsculas ni acentos. guardado: lo que ya tenía el registro, que también vale. */
+function opcionIgual(c, texto, guardado) {
   var t = paraBuscar(texto).replace(/\s+/g, ' ');
-  return c.opciones.filter(function (o) { return paraBuscar(o).replace(/\s+/g, ' ') === t; })[0];
+  return ofrecidas(c, guardado).filter(function (o) { return paraBuscar(o).replace(/\s+/g, ' ') === t; })[0];
 }
 
 /** ¿El nombre tiene todo lo escrito, en cualquier orden? ("per ju" → Juan Pérez) */
@@ -1551,7 +1563,7 @@ function avisarCambio(el) { el.dispatchEvent(new Event('change', { bubbles: true
 /** Muestra las opciones que coinciden (o todas, al entrar al casillero). */
 function abrirCombo(el, todas) {
   var c = campoCombo(el), caja = el.closest('.combo').querySelector('.opciones-varios');
-  var quedan = c.opciones.filter(function (o) { return todas || coincide(o, el.value); });
+  var quedan = ofrecidas(c, loGuardado(el)).filter(function (o) { return todas || coincide(o, el.value); });
   var nota = quedan.length ? '' : !c.libre ? 'No está en la lista. Borrá y elegí uno.' : c.opciones.length ? 'No está en la lista: queda como lo escribiste.' : '';
   caja.innerHTML = quedan.map(function (o) { return '<button type="button" data-poner="' + esc(o) + '">' + esc(o) + '</button>'; }).join('') + (nota ? '<p class="chico">' + nota + '</p>' : '');
   caja.hidden = !caja.innerHTML;
@@ -1559,7 +1571,7 @@ function abrirCombo(el, todas) {
 
 /** Al salir del casillero: si lo escrito es una opción ("sardo"), queda como está en la lista ("SARDO"). */
 function cerrarCombo(el) {
-  var igual = el.value.trim() && opcionIgual(campoCombo(el), el.value);
+  var igual = el.value.trim() && opcionIgual(campoCombo(el), el.value, loGuardado(el));
   el.closest('.combo').querySelector('.opciones-varios').hidden = true;
   if (igual && igual !== el.value) { el.value = igual; avisarCambio(el); }
 }
@@ -1786,7 +1798,7 @@ function validarControl(el) {
   if (!c) return;
   el.classList.remove('invalido', 'fuera-rango', 'avisa', 'justificado');
   el.removeAttribute('title');
-  if (el.hasAttribute('data-combo') && !c.libre && !el.disabled && el.value.trim() && !opcionIgual(c, el.value)) {
+  if (el.hasAttribute('data-combo') && !c.libre && !el.disabled && el.value.trim() && !opcionIgual(c, el.value, loGuardado(el))) {
     el.classList.add('invalido'); el.title = 'Elegí uno de la lista';
   }
   if (c.tipo === 'numero') {

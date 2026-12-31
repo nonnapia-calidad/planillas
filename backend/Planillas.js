@@ -807,7 +807,7 @@ function responsablesDelSector_(cfg, c, nombres) {
 }
 
 function campoParaCliente_(cfg, c, usados) {
-  var opciones = opcionesActivas_(cfg, c).slice();
+  var opciones = opcionesActivas_(cfg, c).slice(), activas = opciones.length;
   if (c.tipo === 'lista') {
     if (c.varios) usados = usados.reduce(function (todos, u) { return todos.concat(partesVarios_(u)); }, []);
     usados.forEach(function (u) {
@@ -818,6 +818,8 @@ function campoParaCliente_(cfg, c, usados) {
     id: c.id, etiqueta: c.etiqueta, tipo: c.tipo, opciones: opciones, obligatorio: c.obligatorio, grupo: c.grupo,
     suma: c.suma, min: c.min, max: c.max, decimales: c.decimales, alertaSi: c.alertaSi,
     valorInicial: c.valorInicial, nivel: c.nivel, mostrarSi: c.mostrarSi, firmaPosterior: c.firmaPosterior, completaDespues: c.completaDespues, vieneDe: c.vieneDe, seccion: c.seccion, varios: c.varios, horaBoton: c.horaBoton, avisaRango: c.avisaRango, medirDesde: c.medirDesde,
+    // quesos escritos a mano antes, que no están en Administración → Quesos: se ven en su registro, pero no se ofrecen para elegir
+    viejas: c.tipo === 'lista' && c.lista === listaDeQuesos_(cfg.campos) ? opciones.slice(activas) : [],
     libre: seEscribe_(cfg, c), subgrupo: c.tipo === 'lista' && c.lista === LISTA_SUBGRUPOS,
     fijas: c.tipo === 'lista' && !cfg.listas[c.lista] // opciones escritas en el campo (ej. "Bueno, Malo"), no una lista
   };

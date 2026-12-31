@@ -30,11 +30,10 @@ function lugarDe_(v) {
   return [texto_(v.pileta), texto_(v.casillero), texto_(v.lugar)].join('|').toLowerCase();
 }
 
-/** Si el campo Queso es de texto, los tipos de queso para elegir igual: la lista "Tipos de queso" (o la que diga "queso", si le cambiaron el nombre). */
+/** Si el campo Queso es de texto, los tipos de queso para elegir igual (los de Administración → Quesos). */
 function quesosSugeridos_(cfg, camposFila) {
   if (!camposFila.some(function (c) { return c.id === 'queso' && c.tipo === 'texto'; })) return [];
-  var lista = cfg.listas['Tipos de queso'] || cfg.listas[Object.keys(cfg.listas).filter(function (l) { return /queso/i.test(l); })[0]] || [];
-  return lista.filter(function (i) { return i.activo; }).map(function (i) { return i.nombre; });
+  return cfg.quesos.filter(function (i) { return i.activo; }).map(function (i) { return i.nombre; });
 }
 
 /** Al cargar quesos nuevos: que el casillero exista en esa pileta y que el lugar no esté ocupado. */

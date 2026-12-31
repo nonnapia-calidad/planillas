@@ -3108,7 +3108,9 @@ function htmlListas() {
     '<div class="barra-lista"><label>Lista <select id="lista-sel">' + visibles.map(function (l) {
       return '<option' + (l.nombre === E.listaSel ? ' selected' : '') + '>' + esc(l.nombre) + '</option>'; }).join('') + '</select></label>' +
     '<button class="boton secundario" data-accion="lista-nueva">+ Nueva lista</button>' +
-    (lista && !lista.fija ? '<button class="boton secundario" data-accion="lista-renombrar">✏ Cambiar nombre</button>' : '') + '</div>' +
+    (lista && !lista.fija ? '<button class="boton secundario" data-accion="lista-renombrar">✏ Cambiar nombre</button>' : '') +
+    (lista && listaSeElimina(lista) ? '<button class="boton peligro" data-accion="lista-eliminar">🗑 Eliminar lista</button>' : '') + '</div>' +
+    (lista && !lista.fija ? '<p class="chico">' + (lista.usadaEn.length ? 'La usan: ' + esc(lista.usadaEn.join(' · ')) + '. Por eso no se puede eliminar.' : lista.nombre === 'Causas de variación' ? 'La usa la app para los motivos de los desvíos.' : 'No la usa ninguna planilla.') + '</p>' : '') +
     (E.listaSel === 'Responsables' ? '<p class="msj">Las personas que das de alta en "Personas" se suman solas a esta lista.</p>' : '') +
     (lista && !lista.siempreCerrada && !/^(Kilos por horma|Equivalencias Funesil)$/.test(lista.nombre) ? '<label class="lista-se-escribe"><input type="checkbox" id="lista-se-escribe"' + (lista.seEscribe ? ' checked' : '') + '> En las planillas también se puede escribir algo que no está en esta lista</label>' : '') +
     (lista ? '<button class="boton principal" data-accion="item-nuevo">+ Agregar a ' + esc(lista.nombre) + '</button>' : '') +
@@ -3120,6 +3122,16 @@ function htmlListas() {
         '<button class="boton chico-b ' + (it.activo ? 'peligro' : '') + '" data-accion="item-activar" data-id="' + esc(it.id) + '">' + (it.activo ? 'Dar de baja' : 'Reactivar') + '</button>' +
         '</td></tr>';
     }).join('') || '<tr><td colspan="4">La lista está vacía.</td></tr>') + '</tbody></table></div>';
+}
+
+function listaSeElimina(l) { return !l.fija && !l.usadaEn.length && l.nombre !== 'Causas de variación' && l.items.length > 0; }
+
+function eliminarLista() {
+  var l = E.config.listas.filter(function (x) { return x.nombre === E.listaSel; })[0];
+  var nombres = l.items.map(function (i) { return i.nombre; }), n = nombres.length;
+  confirmar('¿Eliminar la lista "' + l.nombre + '"? Tiene ' + n + (n === 1 ? ' ítem: ' : ' ítems: ') + nombres.slice(0, 8).join(', ') + (n > 8 ? '…' : '') + '. No se puede deshacer. Los registros ya cargados no cambian.', 'Sí, eliminar', function () {
+    enviarConfig('adminEliminarLista', { lista: l.nombre }, null, 'Lista eliminada ✓');
+  }, true);
 }
 
 /* ---------- Editor: quesos (tipo, RNPA y subgrupos) ---------- */
@@ -3355,6 +3367,7 @@ var ACCIONES = {
   },
   'lista-nueva': function () { formularioItem(null, true); },
   'lista-renombrar': function () { formularioRenombrarLista(); },
+  'lista-eliminar': function () { eliminarLista(); },
   'item-nuevo': function () { formularioItem(null, false); },
   'item-editar': function (b) { formularioItem(itemsDeLista().filter(function (i) { return i.id === b.getAttribute('data-id'); })[0], false); },
   'item-activar': function (b) {

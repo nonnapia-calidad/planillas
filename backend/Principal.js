@@ -33,6 +33,7 @@ var ACCIONES = {
   adminActivarCampo: { admin: true, fn: function (p) { return accAdminActivarCampo_(p); } },
   adminOrdenarCampos: { admin: true, fn: function (p) { return accAdminOrdenarCampos_(p); } },
   adminGuardarItemLista: { admin: true, fn: function (p) { return accAdminGuardarItemLista_(p); } },
+  adminEliminarLista: { admin: true, fn: function (p) { return accAdminEliminarLista_(p); } },
   adminRenombrarLista: { admin: true, fn: function (p) { return accAdminRenombrarLista_(p); } },
   adminListaSeEscribe: { admin: true, fn: function (p) { return accAdminListaSeEscribe_(p); } },
   adminActivarItemLista: { admin: true, fn: function (p) { return accAdminActivarItemLista_(p); } },

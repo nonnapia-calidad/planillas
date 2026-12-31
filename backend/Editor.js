@@ -62,7 +62,7 @@ function accAdminConfig_() {
     campos: crudo(HOJAS.CAMPOS).filter(function (c) { return c['ID planilla'] && c['ID campo']; }),
     listas: Object.keys(cfg.listas).filter(function (n) { return n !== LISTA_CERRADAS; }).sort(function (a, b) { return a.localeCompare(b, 'es'); })
       .map(function (n) { return { nombre: n, items: cfg.listas[n], fija: listaFija_(n), seEscribe: !listaCerrada_(cfg, n), siempreCerrada: LISTAS_SOLO_ELEGIR.indexOf(n) >= 0,
-        enQuesos: n === LISTA_SUBGRUPOS || n === listaDeQuesos_(cfg.campos) }; }), // esas dos se cargan en la pestaña Quesos
+        usadaEn: quienUsaLista_(cfg, n), enQuesos: n === LISTA_SUBGRUPOS || n === listaDeQuesos_(cfg.campos) }; }), // esas dos se cargan en la pestaña Quesos
     quesos: quesosParaAdmin_(cfg),
     sectores: sectoresConocidos_(),
     reloj: cfg.reloj, planillaReloj: PLANILLA_RELOJ, quesosReloj: quesosReloj_(cfg),
@@ -315,6 +315,42 @@ function accAdminRenombrarLista_(p) {
     leerTabla_(HOJAS.LISTAS).forEach(function (f) {
       if (texto_(f['Lista']) === LISTA_CERRADAS && texto_(f['Nombre']) === viejo) escribirCampos_(cerradas, mc, f._fila, { 'Nombre': nuevo });
     });
+  }
+  return accAdminConfig_();
+}
+
+/** Dónde se usa una lista: ['R-PA-PR-010 Control de salado: Queso', …]. También cuenta lo dado de baja: si se reactiva, la necesita. */
+function quienUsaLista_(cfg, lista) {
+  var r = [];
+  cfg.planillas.forEach(function (pl) {
+    if (pl.listaBase === lista) r.push(pl.codigo + ' ' + pl.nombre + ': ' + pl.etiquetaItem);
+    cfg.campos.forEach(function (c) {
+      if (c.planilla === pl.id && c.lista === lista) r.push(pl.codigo + ' ' + pl.nombre + ': ' + c.etiqueta + (c.activo ? '' : ' (columna de baja)'));
+    });
+  });
+  return r;
+}
+
+/** Elimina una lista con sus ítems, solo si no la usa ninguna planilla. Lo ya cargado conserva su texto. */
+function accAdminEliminarLista_(p) {
+  var candado = tomarCandado_();
+  try {
+    borrarCache_();
+    var lista = texto_(p.lista), cfg = config_();
+    if (listaFija_(lista) || lista === LISTA_CAUSAS || lista === LISTA_SUBGRUPOS || lista === listaDeQuesos_(cfg.campos)) {
+      throw errorUsuario_('La lista "' + lista + '" la usa la app por dentro: no se puede eliminar.');
+    }
+    var usan = quienUsaLista_(cfg, lista);
+    if (usan.length) throw errorUsuario_('No se puede eliminar "' + lista + '" porque la usan: ' + usan.join('; ') + '.');
+    var filas = leerTabla_(HOJAS.LISTAS).filter(function (f) {
+      return texto_(f['Lista']) === lista || (texto_(f['Lista']) === LISTA_CERRADAS && texto_(f['Nombre']) === lista);
+    }).map(function (f) { return f._fila; });
+    if (!filas.length) throw errorUsuario_('No se encontró esa lista.');
+    var sh = hoja_(HOJAS.LISTAS);
+    filas.sort(function (a, b) { return b - a; }).forEach(function (n) { sh.deleteRows(n, 1); }); // de abajo hacia arriba
+    SpreadsheetApp.flush();
+  } finally {
+    candado.releaseLock();
   }
   return accAdminConfig_();
 }

@@ -698,10 +698,11 @@ function ponerQueso(zona) {
   }
   if (rnpa) {
     var igual = quesoSinCambios(zona, cSub), viejo = igual ? String(igual.valores[cRnpa.id] || '') : '';
+    var depende = tipo && (tipo.despues || tipo.subgrupos.some(function (x) { return x.rnpa && x.rnpa !== tipo.rnpa; }));
     var espera = !!cSub && faltaSubgrupo(cSub, zona); // el RNPA puede depender del subgrupo
     var s = tipo && sub ? tipo.subgrupos.filter(function (x) { return x.nombre === sub.value; })[0] : null;
-    rnpa.value = viejo || (igual && !zona.classList.contains('modificada')) ? viejo : espera ? '' : (s && s.rnpa) || (tipo && tipo.rnpa) || '';
-    rnpa.placeholder = espera ? 'Elegí el subgrupo' : tipo && !rnpa.value ? 'Falta cargarlo' : '';
+    rnpa.value = viejo || (igual && !zona.classList.contains('modificada')) ? viejo : espera || (depende && !s) ? '' : (s && s.rnpa) || (tipo && tipo.rnpa) || '';
+    rnpa.placeholder = espera ? 'Elegí el subgrupo' : depende && !rnpa.value ? 'Se completa después' : tipo && !rnpa.value ? 'Falta cargarlo' : '';
   }
 }
 
@@ -2171,6 +2172,7 @@ function dialogoImprimir() {
     (partesGrupo(d.planilla).length > 1 ? '<label class="check"><input type="checkbox" name="todo" checked> Incluir todas las partes (' +
       esc(partesGrupo(d.planilla).map(function (p) { return p.pestana || p.nombre; }).join(', ')) + ')</label>' : '') +
     (d.campos.some(function (c) { return c.tipo === 'foto'; }) ? '<label class="check"><input type="checkbox" name="fotos"> Incluir las fotos (al final, en hojas aparte)</label>' : '') +
+    (E.info.tipo === 'admin' && d.campos.some(function (c) { return c.subgrupo; }) ? '<label class="check"><input type="checkbox" name="internos"> Incluir datos internos (el subgrupo del queso)</label>' : '') +
     pieFormulario('Ver'),
     function (m) {
       var f = m.querySelector('form');
@@ -2184,7 +2186,7 @@ function dialogoImprimir() {
         // una parte por vez (cada una es una planilla con su hoja)
         ids.reduce(function (cadena, id) {
           return cadena.then(function () {
-            return api('verParaImprimir', { planillaId: id, desde: f.desde.value, hasta: f.hasta.value }).then(function (r) { resultados.push(r); });
+            return api('verParaImprimir', { planillaId: id, desde: f.desde.value, hasta: f.hasta.value, internos: !!(f.internos && f.internos.checked) }).then(function (r) { resultados.push(r); });
           });
         }, Promise.resolve())
           .then(function () {
@@ -3133,6 +3135,9 @@ function htmlQuesos() {
         '<button class="boton principal" data-accion="quesos-usar"' + (activos.length ? '' : ' disabled') + '>Poner en las planillas</button></div>') +
     (sinRnpa.length ? '<p class="aviso-inf">⚠ Falta el RNPA de: ' + esc(sinRnpa.map(function (t) { return t.nombre; }).join(', ')) + '.</p>' : '') +
     (sueltos.length ? '<p class="aviso-inf">⚠ En ⏱ Reloj de tina hay tiempos propios para ' + esc(sueltos.map(function (r) { return r.queso; }).join(', ')) + ', que no está en esta lista: esos tiempos no se usan.</p>' : '') +
+    (q.enUso.length ? '<div class="' + (q.oculto ? 'aviso-inf' : '') + '"><label class="lista-se-escribe"><input type="checkbox" id="ocultar-subgrupo"' + (q.oculto ? ' checked' : '') + '> Ocultar el subgrupo en las pantallas (para una auditoría)</label>' +
+      (q.oculto ? '<p><b>Ahora está oculto.</b> Lo que se cargue así queda sin subgrupo: cuando termine la auditoría, destildalo y completen los que faltan ese mismo día.</p>' : '') +
+      '<p class="chico">El subgrupo es un dato interno: no sale al imprimir (salvo que un administrador tilde “Incluir datos internos”) ni en las copias en PDF.</p></div>' : '') +
     '<button class="boton principal" data-accion="queso-nuevo">+ Agregar un queso</button>' +
     (lista && q.enUso.length ? '<label class="lista-se-escribe"><input type="checkbox" id="lista-se-escribe"' + (lista.seEscribe ? ' checked' : '') + '> En las planillas también se puede escribir un queso que no está en esta lista</label>' : '') +
     '<div class="tabla-envoltorio"><table class="tabla-admin"><thead><tr><th>Orden</th><th>Tipo de queso</th><th>RNPA</th><th>Subgrupos</th><th>Estado</th><th></th></tr></thead><tbody>' +
@@ -3386,6 +3391,7 @@ function buscarTablet(b) { return E.admin.dispositivos.filter(function (t) { ret
 
 document.addEventListener('change', function (ev) {
   if (ev.target.id === 'lista-se-escribe') { enviarConfig('adminListaSeEscribe', { lista: E.listaSel, seEscribe: ev.target.checked }, null); return; }
+  if (ev.target.id === 'ocultar-subgrupo') { enviarConfig('adminOcultarSubgrupo', { ocultar: ev.target.checked }, null, ev.target.checked ? 'El subgrupo ya no se ve ✓' : 'El subgrupo se ve de nuevo ✓'); return; }
   if (ev.target.id === 'er-queso') { var otro = ev.target.value; ev.target.value = E.er.queso; siNoHayCambiosReloj(function () { E.er = abrirEditorReloj(otro); pintarAdmin('reloj'); }); return; }
   if (ev.target.id === 'lista-sel') { E.listaSel = ev.target.value; pintarAdmin('listas'); }
   if (ev.target.id === 'sem-fecha' && ev.target.value) { E.semFecha = ev.target.value; E.sem = null; pintarAdmin('semanal'); }

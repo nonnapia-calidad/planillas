@@ -63,14 +63,43 @@ function camposQueso_(cfg, campos) {
 /** Para la pantalla: en qué campo se elige el queso y los quesos con sus subgrupos y RNPA. */
 function quesosParaCliente_(cfg, campos) {
   var q = camposQueso_(cfg, campos);
-  return q ? { campo: q.queso.id, tipos: cfg.quesos.filter(function (x) { return x.activo; }) } : null;
+  if (!q) return null;
+  return { campo: q.queso.id, tipos: cfg.quesos.filter(function (x) { return x.activo; }).map(function (x) {
+    // con el subgrupo oculto, a la pantalla no le llega ninguno
+    return cfg.subgrupoOculto ? { id: x.id, nombre: x.nombre, activo: true, rnpa: rnpaSinSubgrupo_(x), subgrupos: [], despues: dependeDelSubgrupo_(x) } : x;
+  }) };
+}
+
+/** ¿El RNPA de este queso cambia según el subgrupo? */
+function dependeDelSubgrupo_(queso) {
+  return queso.subgrupos.some(function (s) { return s.rnpa && s.rnpa !== queso.rnpa; });
+}
+
+/** El RNPA cuando todavía no se sabe el subgrupo: vacío si depende de él (mejor sin completar que equivocado). */
+function rnpaSinSubgrupo_(queso) { return dependeDelSubgrupo_(queso) ? '' : queso.rnpa; }
+
+/* ---------- Subgrupo oculto (es un dato interno) ---------- */
+
+function subgrupoOculto_() { return PropertiesService.getScriptProperties().getProperty('SUBGRUPO_OCULTO') === 'SI'; }
+
+/** Los campos sin el subgrupo del queso, si hay que ocultarlo. */
+function sinSubgrupo_(campos, ocultar) {
+  return ocultar ? campos.filter(function (c) { return !(c.tipo === 'lista' && c.lista === LISTA_SUBGRUPOS); }) : campos;
+}
+
+/** Oculta o vuelve a mostrar el subgrupo en las pantallas de carga. Lo guardado no se toca. */
+function accAdminOcultarSubgrupo_(p) {
+  PropertiesService.getScriptProperties().setProperty('SUBGRUPO_OCULTO', p.ocultar ? 'SI' : 'NO');
+  borrarCache_();
+  return accAdminConfig_();
 }
 
 /**
  * Controla el subgrupo y completa el RNPA de una fila. Si el queso no cambió, un registro viejo queda como estaba:
  * no se le exige subgrupo ni se le cambia el RNPA que ya tenía. editable: si está vacío, se puede completar.
+ * crudo: lo que mandó la pantalla. Si no trae el subgrupo (estaba oculto), se conserva el guardado o queda para completar después.
  */
-function completarQueso_(cfg, campos, limpio, anteriores, editable, nombreFila) {
+function completarQueso_(cfg, campos, limpio, anteriores, editable, nombreFila, crudo) {
   var c = camposQueso_(cfg, campos);
   if (!c) return;
   var igual = function (campo) { return !!anteriores && igualTexto_(anteriores[campo.id], limpio[campo.id]); };
@@ -78,18 +107,21 @@ function completarQueso_(cfg, campos, limpio, anteriores, editable, nombreFila) 
   var queso = cfg.quesos.filter(function (q) { return q.activo && igualTexto_(q.nombre, limpio[c.queso.id]); })[0];
   var sub = null;
   if (c.subgrupo) {
+    var noVino = !!crudo && !(c.subgrupo.id in crudo);
+    if (noVino) limpio[c.subgrupo.id] = mismo ? anteriores[c.subgrupo.id] : '';
     var elegido = texto_(limpio[c.subgrupo.id]);
     sub = queso && queso.subgrupos.filter(function (s) { return igualTexto_(s.nombre, elegido); })[0];
     mismo = mismo && igual(c.subgrupo);
     if (!mismo) {
       if (!queso || !queso.subgrupos.length) limpio[c.subgrupo.id] = '';
+      else if (noVino) limpio[c.subgrupo.id] = '';
       else if (!elegido) throw errorUsuario_(nombreFila + ': falta "' + c.subgrupo.etiqueta + '" de ' + queso.nombre);
       else if (!sub) throw errorUsuario_(nombreFila + ': "' + elegido + '" no es un subgrupo de ' + queso.nombre);
     }
   }
   if (!c.rnpa) return;
   var antes = anteriores ? anteriores[c.rnpa.id] : '';
-  limpio[c.rnpa.id] = mismo && (texto_(antes) !== '' || !editable) ? antes : (sub && sub.rnpa) || (queso && queso.rnpa) || '';
+  limpio[c.rnpa.id] = mismo && (texto_(antes) !== '' || !editable) ? antes : (sub ? sub.rnpa || queso.rnpa : queso ? rnpaSinSubgrupo_(queso) : '');
 }
 
 /* ---------- Administración ---------- */
@@ -99,7 +131,7 @@ function quesosParaAdmin_(cfg) {
   var enUso = cfg.planillas.filter(function (pl) {
     return cfg.campos.some(function (c) { return c.planilla === pl.id && c.activo && c.lista === LISTA_SUBGRUPOS; });
   });
-  return { lista: listaDeQuesos_(cfg.campos), tipos: cfg.quesos, enUso: enUso.map(function (pl) { return pl.nombre; }) };
+  return { lista: listaDeQuesos_(cfg.campos), tipos: cfg.quesos, oculto: cfg.subgrupoOculto, enUso: enUso.map(function (pl) { return pl.nombre; }) };
 }
 
 /** Guarda un queso con su RNPA y sus subgrupos (p.id vacío = nuevo). */

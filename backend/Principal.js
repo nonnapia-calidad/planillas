@@ -44,6 +44,7 @@ var ACCIONES = {
   adminLeerFunesil: { admin: true, fn: function (p) { return accAdminLeerFunesil_(p); } },
   adminArmarInformes: { admin: true, fn: function (p, s) { return accAdminArmarInformes_(p, s); } },
   adminGuardarQueso: { admin: true, fn: function (p) { return accAdminGuardarQueso_(p); } },
+  adminOcultarSubgrupo: { admin: true, fn: function (p) { return accAdminOcultarSubgrupo_(p); } },
   adminUsarQuesos: { admin: true, fn: function (p) { return accAdminUsarQuesos_(p); } },
   adminGuardarReloj: { admin: true, fn: function (p) { return accAdminGuardarReloj_(p); } },
   adminCopiasPdf: { admin: true, fn: function (p, s) { return accAdminCopiasPdf_(p, s); } }, // PDF del mes antes de fin de mes

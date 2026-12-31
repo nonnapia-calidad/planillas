@@ -81,7 +81,7 @@ function accAbrirPlanilla_(p, ses) {
   var cfg = config_();
   var ctx = contextoPlanilla_(cfg, p, ses);
   var pl = ctx.pl, op = ctx.op, clave = ctx.clave, esHoy = ctx.esHoy, reapertura = ctx.reapertura, abierto = ctx.abierto;
-  var camposFila = camposDe_(cfg, pl.id, 'fila');
+  var camposFila = sinSubgrupo_(camposDe_(cfg, pl.id, 'fila'), cfg.subgrupoOculto);
   var camposEnc = camposDe_(cfg, pl.id, 'encabezado');
   var camposDet = camposDe_(cfg, pl.id, 'detalle');
   var camposLis = camposDe_(cfg, pl.id, 'lista');
@@ -224,7 +224,7 @@ function revisarFila_(g, f, nombreFila) {
       limpio[c.id] = v === undefined ? '' : v;
     }
   });
-  completarQueso_(g.cfg, camposFila, limpio, anteriores ? valoresAntes : null, !previa || puedeEditar_(anteriores, g.ctx), nombreFila);
+  completarQueso_(g.cfg, camposFila, limpio, anteriores ? valoresAntes : null, !previa || puedeEditar_(anteriores, g.ctx), nombreFila, f.valores || {});
   controlarHoras_(camposFila, limpio, valoresAntes, g.op, g.ses, nombreFila);
   controlarFirmas_(camposFila, limpio, valoresAntes, g.op, g.ses, nombreFila);
   if (previa) {

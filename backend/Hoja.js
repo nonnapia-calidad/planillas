@@ -205,7 +205,7 @@ function config_() {
   var quesos = leerQuesos_(listas, campos);
   listas[LISTA_SUBGRUPOS] = listaSubgrupos_(quesos);
 
-  var cfg = { planillas: planillas, campos: campos, listas: listas, reloj: leerReloj_(campos), quesos: quesos };
+  var cfg = { planillas: planillas, campos: campos, listas: listas, reloj: leerReloj_(campos), quesos: quesos, subgrupoOculto: subgrupoOculto_() };
   guardarCacheGrande_(cache, 'config', JSON.stringify(cfg), AJUSTES.MINUTOS_CACHE_CONFIG * 60);
   return conectarReloj_(cfg);
 }
